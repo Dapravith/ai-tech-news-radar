@@ -237,6 +237,10 @@
     "2026-12-06": {
       "delivered": true,
       "ids": []
+    },
+    "2026-12-07": {
+      "delivered": true,
+      "ids": []
     }
   },
   "software": {
@@ -537,6 +541,10 @@
       "ids": []
     },
     "2026-12-06": {
+      "delivered": true,
+      "ids": []
+    },
+    "2026-12-07": {
       "delivered": true,
       "ids": []
     }
