@@ -257,6 +257,12 @@
         "601afef2470b21f65493c1",
         "f6ededc1f32da3900b7bd3"
       ]
+    },
+    "2026-12-11": {
+      "delivered": true,
+      "ids": [
+        "7be6888ac74d2b888c766f"
+      ]
     }
   },
   "software": {
@@ -585,6 +591,13 @@
         "d02d4e3a16639f83df0e28",
         "e472e806ce2378d4962603",
         "f6ededc1f32da3900b7bd3"
+      ]
+    },
+    "2026-12-11": {
+      "delivered": true,
+      "ids": [
+        "7be6888ac74d2b888c766f",
+        "f70619603c0a936bf4a446"
       ]
     }
   }
