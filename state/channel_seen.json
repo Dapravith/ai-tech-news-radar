@@ -293,6 +293,13 @@
       "ids": [
         "2644f8c0adac15a6afa0c4"
       ]
+    },
+    "2026-12-19": {
+      "delivered": true,
+      "ids": [
+        "7ccde7e8bd96c4c3d1b52d",
+        "fbdbf84a44f17930d9a214"
+      ]
     }
   },
   "software": {
@@ -663,6 +670,16 @@
       "ids": [
         "2644f8c0adac15a6afa0c4",
         "9cbec51ba202a55e26356e"
+      ]
+    },
+    "2026-12-19": {
+      "delivered": true,
+      "ids": [
+        "05e3ec6501526cc8f43af1",
+        "69748ed582278ac19b50f7",
+        "6a99e21162e3c87203b4f5",
+        "7ccde7e8bd96c4c3d1b52d",
+        "9456d9cce8c077744d94d7"
       ]
     }
   }
