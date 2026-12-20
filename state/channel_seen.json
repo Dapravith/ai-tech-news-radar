@@ -300,6 +300,10 @@
         "7ccde7e8bd96c4c3d1b52d",
         "fbdbf84a44f17930d9a214"
       ]
+    },
+    "2026-12-20": {
+      "delivered": true,
+      "ids": []
     }
   },
   "software": {
@@ -681,6 +685,10 @@
         "7ccde7e8bd96c4c3d1b52d",
         "9456d9cce8c077744d94d7"
       ]
+    },
+    "2026-12-20": {
+      "delivered": true,
+      "ids": []
     }
   }
 }
