@@ -1,0 +1,35 @@
+# Private Telegram commands on GitHub Actions
+
+Use a dedicated bot, with no webhook or other poller. The Mac manual test
+can stay installed. Leave the n8n Telegram Trigger inactive.
+
+1. Send /start in a private chat with the dedicated bot.
+2. In Settings → Secrets and variables → Actions set RADAR_BOT_TOKEN and
+   TELEGRAM_CHAT_ID (positive numeric owner ID). Leave TELEGRAM_BOT_TOKEN
+   unchanged for legacy reports. Set OPENROUTER_API_KEY for Khmer summaries.
+   The optional RADAR_MODEL variable defaults to openai/gpt-4o-mini.
+   Public titles and short feed excerpts go to OpenRouter. Charges may apply.
+   Missing keys and model failures fall back to original headlines.
+3. Give the dedicated bot Post Messages in @dailynewsagents for publishing.
+   Run Actions → Private Telegram commands → Run workflow on main once
+   after setup to register the private menu and check channel access.
+   This also processes pending commands. No sample channel post is sent.
+4. Send /status, /news, /tech or /cambodia. Polls are scheduled every five
+   minutes, but GitHub can delay or drop them. Requests expire after 30 minutes.
+   If a draft is close to expiry, request another. Telegram's callback
+   spinner can time out while the poll is pending. Check for the bot's receipt.
+5. /post, /post tech or /post cambodia creates one private draft. Check
+   the facts against its link before tapping Approve. Ignore to let it expire.
+   A tap authorizes only the displayed text, which is sent unchanged to
+   @dailynewsagents after the bot closes the approval. A changed message,
+   invalid sender, wrong chat, missing posting permission or expired draft
+   cannot publish. Check the channel if a receipt is missing before retrying.
+
+A single job polls up to 50 updates and acknowledges the batch before
+processing. A crash or timeout can lose commands. Resubmit missed requests
+after checking delivery. No credentials or messages are persisted to Git
+by the listener. The separate Private trending agent scans every 15 minutes
+with an hourly cooldown and uses RADAR_BOT_TOKEN when set. Existing public
+reports stay on their original schedules. To stop polling disable Private
+Telegram commands under Actions. Disable Private trending agent separately
+to stop private alerts.
