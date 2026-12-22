@@ -12,7 +12,8 @@
       ],
       "parameters": {
         "updates": [
-          "message"
+          "message",
+          "callback_query"
         ],
         "additionalFields": {}
       },
@@ -288,8 +289,8 @@
       "typeVersion": 1.2,
       "id": "478031b0-7472-4feb-a3d4-50e9e76be973",
       "position": [
-        2380,
-        0
+        2620,
+        120
       ],
       "parameters": {
         "resource": "message",
@@ -303,6 +304,180 @@
         }
       },
       "webhookId": "c61bb26c-dfdc-454a-b057-54c523be2482"
+    },
+    {
+      "name": "Explicit draft request",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "9909b95e-353f-49f9-9b05-1ff572ae1617",
+      "position": [
+        2380,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd27163c-ed67-4273-840b-381980b5b67c",
+              "leftValue": "={{ /^\\/post(?:\\s|$)/i.test($('My settings').first().json.event.message?.text || '') && $json.report.includes('https://') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Review privately",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "3c393db9-7737-4abf-a555-8b3445a95731",
+      "position": [
+        2620,
+        -120
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('My settings').first().json.owner }}",
+        "text": "={{ $json.report.slice(0,3600).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve → @dailynewsagents",
+                    "additionalFields": {
+                      "callback_data": "news:publish:v1"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "webhookId": "35444dba-a571-43d1-8b46-b5d06e66f20f"
+    },
+    {
+      "name": "Verify private approval",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "id": "bf8b1af5-6229-4888-83c9-c04f91f1e8ba",
+      "position": [
+        520,
+        440
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8bd6e4a9-0b49-4f11-8c34-3d8271c78221",
+              "leftValue": "={{ /^[1-9][0-9]*$/.test($json.owner) && $json.event.callback_query?.data === 'news:publish:v1' && String($json.event.callback_query.from.id) === $json.owner && $json.event.callback_query.message?.chat.type === 'private' && String($json.event.callback_query.message.chat.id) === $json.owner && $json.event.callback_query.message.from?.is_bot === true && $json.event.callback_query.message.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === 'news:publish:v1' && !!$json.event.callback_query.message.text && $json.event.callback_query.message.date <= Date.now()/1000 && Date.now()/1000 - $json.event.callback_query.message.date <= 1800 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Acknowledge tap",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "addf2ce4-9f3d-4b08-98bc-5784879cf0b1",
+      "position": [
+        790,
+        440
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.event.callback_query.id }}",
+        "additionalFields": {
+          "text": "Approval received. Check the channel for delivery."
+        }
+      },
+      "webhookId": "61c1ab4d-2b62-431c-b9ce-135e53b5d306"
+    },
+    {
+      "name": "Close review",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "9c9a7415-cebb-4628-b4dc-ad7770ed3cc2",
+      "position": [
+        1040,
+        440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "messageType": "message",
+        "chatId": "={{ $('My settings').first().json.owner }}",
+        "messageId": "={{ $('My settings').first().json.event.callback_query.message.message_id }}",
+        "text": "=Approval received · @dailynewsagents\n\n{{ $('My settings').first().json.event.callback_query.message.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": []
+        },
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "a00417e0-fedf-4ae7-b67c-d3e3161131c5"
+    },
+    {
+      "name": "Publish approved text",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "176f68ca-d0e0-47d5-a155-22139a8c581e",
+      "position": [
+        1320,
+        440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "@dailynewsagents",
+        "text": "={{ $('My settings').first().json.event.callback_query.message.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "webhookId": "878fc72c-dc09-4f21-b704-f36db8d3295a"
     }
   ],
   "connections": {
@@ -355,6 +530,11 @@
         [
           {
             "node": "Owner or enabled schedule",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Verify private approval",
             "type": "main",
             "index": 0
           }
@@ -442,7 +622,58 @@
       "main": [
         [
           {
+            "node": "Explicit draft request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explicit draft request": {
+      "main": [
+        [
+          {
+            "node": "Review privately",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Send privately",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify private approval": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge tap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge tap": {
+      "main": [
+        [
+          {
+            "node": "Close review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close review": {
+      "main": [
+        [
+          {
+            "node": "Publish approved text",
             "type": "main",
             "index": 0
           }
