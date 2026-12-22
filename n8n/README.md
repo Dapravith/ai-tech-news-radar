@@ -7,7 +7,8 @@ with public HTTPS webhooks. GitHub Actions does not host the Telegram listener.
 1. Create a dedicated bot in BotFather and open its private chat. Use a test
    bot if an existing webhook or polling service already handles messages.
 2. In n8n Credentials, add the bot token as Telegram API. Select that same
-   credential on Private message and Send privately. Keep tokens out of Git.
+   credential on all Telegram nodes, including Private message, Send privately,
+   Review privately, Acknowledge tap, Close review and Publish approved text. Keep tokens out of Git.
 3. Open My settings. Replace REPLACE_WITH_PRIVATE_ID with your own positive
    numeric Telegram user ID as text. Leave daily off. Only private messages
    matching both the sender and chat ID continue to the model.
@@ -26,8 +27,24 @@ with public HTTPS webhooks. GitHub Actions does not host the Telegram listener.
    uses up to 100 recent unique links from the last 24 hours, so topics may
    repeat or be missing. Edit feeds in My settings to change coverage.
 
-The agent drafts in Khmer using RSS excerpts. Review claims against the linked
-sources. The workflow sends to the configured owner only. /post creates a
-private draft. There is no public posting node. Malformed model JSON can
-stop an execution. Check the selected model supports tools and JSON output
-if no reply arrives. An empty scheduled selection sends nothing.
+## One approval per public post
+
+Publishing the workflow enables the listener. Only the private owner can
+request a review with /post. Verify the Khmer text and source links in
+the chat. Tap **Approve → @dailynewsagents** within 30 minutes to publish
+that exact message. Ignore the button to let the request expire. A new draft
+does not cancel an older draft. Ordinary replies and scheduled reports have
+no approval button. The channel is fixed in Publish approved text.
+
+The dedicated bot needs permission to post in @dailynewsagents for this
+action. Leave that permission off until private testing is complete.
+Do not manually run the publish node or pin real callback data.
+Approval checks the owner, chat, button, bot message and age. It acknowledges
+the callback and edits the private message to close review before posting.
+An acknowledgement confirms the tap only. Check the public channel for
+delivery. If posting fails, check for duplicates before requesting a new
+draft. There is no automatic retry or transactional delivery guarantee.
+
+This policy covers this workflow only. Existing public GitHub Actions
+workflows have independent posting rules. Malformed model JSON can stop
+an execution. Review the model configuration if no reply arrives.
