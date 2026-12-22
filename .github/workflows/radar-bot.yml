@@ -1,0 +1,43 @@
+name: Private Telegram commands
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['radar_bot.py', '.github/workflows/radar-bot.yml']
+  pull_request:
+    paths: ['radar_bot.py', 'tests/test_radar_bot.py', '.github/workflows/radar-bot.yml']
+permissions:
+  contents: read
+jobs:
+  commands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: radar-commands-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_radar_bot.py -v
+      - name: Check setup and poll Telegram
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+          RADAR_SETUP: ${{ github.event_name != 'schedule' && 'true' || 'false' }}
+        run: |
+          if [ -z "$RADAR_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::Polling inactive. Configure RADAR_BOT_TOKEN and TELEGRAM_CHAT_ID."
+            if [ "$RADAR_SETUP" = true ]; then exit 1; fi
+            exit 0
+          fi
+          python radar_bot.py
