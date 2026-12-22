@@ -1,0 +1,81 @@
+name: Private trending agent
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      send:
+        description: Deliver eligible alerts to my private chat
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - private_trends.py
+      - tests/test_private_trends.py
+      - .github/workflows/private-trends.yml
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_private_trends.py -v
+      - run: python private_trends.py
+
+  deliver:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency: private-trending-agent
+    permissions:
+      contents: write
+    env:
+      STATE: ${{ runner.temp }}/seen.json
+      BRANCH: private-trend-history
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_private_trends.py
+      - name: Load hashed history from a dedicated branch
+        run: |
+          set -euo pipefail
+          ref=$(git ls-remote --heads origin "refs/heads/$BRANCH")
+          if [[ -n "$ref" ]]; then
+            git fetch --no-tags origin "refs/heads/$BRANCH"
+            git show FETCH_HEAD:seen.json > "$STATE"
+            echo "PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
+          fi
+      - name: Scan and deliver privately
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python private_trends.py --send --state "$STATE"
+      - name: Persist acknowledged deliveries only
+        run: |
+          set -euo pipefail
+          [[ -f "$STATE" ]] || exit 0
+          blob=$(git hash-object -w "$STATE")
+          tree=$(printf '100644 blob %s\tseen.json\n' "$blob" | git mktree)
+          parents=()
+          if [[ -n "${PARENT:-}" ]]; then
+            [[ "$tree" != "$(git rev-parse "$PARENT^{tree}")" ]] || exit 0
+            parents=(-p "$PARENT")
+          fi
+          git config user.name 'ai-tech-radar[bot]'
+          git config user.email 'ai-tech-radar[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m 'Remember private alerts [skip ci]')
+          git push origin "$commit:refs/heads/$BRANCH"
