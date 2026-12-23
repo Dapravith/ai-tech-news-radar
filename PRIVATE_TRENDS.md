@@ -3,7 +3,11 @@
 One editor covers Cambodia and international technology. The scheduled window
 is three hours, with a 12-hour catch-up window after a delivery gap of at least three hours when no fresh candidates exist. Commands and previews use 24 hours. /news and /tech cover both
 regions. /cambodia filters for local technology. /post and /post cambodia
-offer one private draft. Request a new draft after this format change.
+are optional. The bot sends private review drafts automatically.
+If there are no fresh candidates before the first source-linked delivery
+of the Cambodia calendar day, the agent checks unseen articles from the
+last 24 hours. It still requires a publisher link, sufficient evidence
+and a successful review. A manual request does not reset this daily check.
 
 The editor checks publication dates, feed domains and the existing Google News
 publisher allowlist. Google News is an index. Only the reported publisher is
