@@ -295,3 +295,8 @@ class ScheduledDraftTests(unittest.TestCase):
         paragraph = 'This text is part of the main news article on technology.'
         parser.feed('<article><script>bad</script><p>'+paragraph+'</p><aside><p>'+paragraph+'</p></aside></article>')
         self.assertEqual(parser.paragraphs,[paragraph])
+
+    def test_repeated_headline_is_not_a_brief(self):
+        self.verdict['lead'] = self.verdict['title'] + '។'
+        self.assertEqual(self.deliver(self.path), 0)
+        self.assertTrue(all(call.args[1] == 'getMe' for call in self.api.call_args_list))
