@@ -17,10 +17,14 @@ def deliver(path):
     # Scheduling can only create private drafts. The command listener is the
     # sole consumer of approval callbacks and verifies the owner and signature.
     run(path, send=True, review=bot.review)
+    return bot.drafts
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", required=True, type=Path)
-    deliver(parser.parse_args().state)
+    count = deliver(parser.parse_args().state)
+    if os.getenv('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as outputs:
+            print(f'drafts={count}', file=outputs)
