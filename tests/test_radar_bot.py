@@ -122,3 +122,17 @@ class TestBot(unittest.TestCase):
         with patch.object(r.time, 'monotonic', side_effect=[0,0,15,15,30]):
             self.bot.poll(listen_seconds=30)
         self.assertEqual([v['timeout'] for k,v in self.calls if k=='getUpdates'], [15,15])
+
+    def test_channel_change_requires_fresh_approval(self):
+        with patch.object(r, 'CHANNEL', '@dailynewsagents'):
+            old = self.draft()
+        self.bot.handle(dict(callback_query=old))
+        self.assertFalse(self.closed)
+        fresh = self.draft()
+        button = self.calls[-1][1]['reply_markup']['inline_keyboard'][0][0]
+        self.assertIn('@agenttexh', button['text'])
+        self.bot.handle(dict(callback_query=fresh))
+        channels = [args['chat_id'] for method, args in self.calls
+                    if method == 'sendMessage' and args['chat_id'] != 123]
+        self.assertEqual(channels, ['@agenttexh'])
+        self.assertIn('https://t.me/agenttexh/', self.calls[-1][1]['text'])
