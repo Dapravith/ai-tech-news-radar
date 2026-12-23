@@ -26,8 +26,6 @@ QUERY = 'Cambodia (technology OR digital OR cybersecurity OR fintech OR telecom 
 SOURCES = FEEDS[GLOBAL] + FEEDS[LOCAL] + [
     ('Google News Cambodia Tech', 'https://news.google.com/rss/search?q=' +
      quote_plus(QUERY) + '&hl=en-US&gl=US&ceid=US:en'),
-    ('BBC Technology', 'Major Xbox outage resolved after gamers were unable to log in and play games'):
-        'សេវា Xbox ដំណើរការឡើងវិញ ក្រោយមានបញ្ហាដែលធ្វើឱ្យអ្នកលេងមិនអាចចូលគណនី និងលេងហ្គេមបាន',
     ('The Guardian Technology', 'https://www.theguardian.com/technology/rss'),
 ]
 HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog',),
