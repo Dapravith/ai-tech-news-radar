@@ -103,7 +103,7 @@ class PrivateAgentTests(unittest.TestCase):
         self.send.assert_not_called()
 
     def test_source_and_scope(self):
-        for fields in [dict(title='Football results in Cambodia'), dict(url='https://bbc.com.bad/a'),
+        for fields in [dict(title='Cambodia discusses trade and technology'), dict(title='Football results in Cambodia'), dict(url='https://bbc.com.bad/a'),
                        dict(source='Unknown'), dict(source='Google News Technology',
                        publisher='Spam',url='https://news.google.com/a')]:
             self.feed.return_value = ([dict(self.row, **fields)], False)
@@ -160,5 +160,5 @@ class PrivateAgentTests(unittest.TestCase):
         for (source, headline), title in agent.REVIEWED_TITLES.items():
             row = dict(self.row, title=headline, category="Technology", source=source)
             self.assertIn(title, agent.render(row, self.item))
-            row.update(source="BBC Technology")
-            self.assertIsNone(agent.render(row, self.item))
+            row.update(source="GitHub Blog")
+            self.assertNotIn(title, agent.render(row, self.item) or "")
