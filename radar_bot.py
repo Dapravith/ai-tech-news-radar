@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from news_media import telegram, private_photo, fits_caption
 
-from private_trends import collect, edit, shortlist
+from private_trends import collect, edit, shortlist, trusted_link
 from trending_radar import utc_now
 
 CHANNEL = "@agenttexh"
@@ -30,8 +30,8 @@ HELP += "\n/post tech or /post cambodia • Approval expires in 30 minutes."
 
 def report(topic, draft):
     articles, _ = collect()
-    rows = shortlist(articles, {}, utc_now(), timedelta(days=1), topic)
-    stories = edit(rows)
+    rows = shortlist(articles, {}, utc_now(), timedelta(days=1), topic, direct=draft)
+    stories = edit(rows, brief=draft)
     if not stories:
         return None
     if draft:
@@ -65,14 +65,16 @@ class Bot:
         return self.api("sendMessage", chat_id=self.owner, text=text,
                         link_preview_options={"is_disabled": True}, **args)
 
-    def signature(self, mid, text, photo_id=None):
-        fields = ["khmer-tech-v1", CHANNEL, self.owner, mid, text]
+    def signature(self, mid, text, photo_id, url):
+        fields = ["khmer-tech-v2", CHANNEL, self.owner, mid, text, url]
         if photo_id:
             fields.append(photo_id)
         payload = json.dumps(fields, ensure_ascii=False).encode()
         return "publish:" + hmac.new(self.token.encode(), payload, hashlib.sha256).hexdigest()[:32]
 
-    def review(self, text, photo=None):
+    def review(self, text, photo, url):
+        if not trusted_link(url):
+            raise ValueError("Missing trusted publisher article")
         # Bind approval to Telegram's returned text and message ID, never regenerated content.
         sent = private_photo(self.api, self.owner, photo, text) or self.private(text)
         media = sent.get("photo")
@@ -80,15 +82,25 @@ class Bot:
         caption = sent["caption"] if media else sent["text"]
         mid = sent["message_id"]
         button = dict(text=f"អនុម័ត → {CHANNEL} (៣០ នាទី)",
-                      callback_data=self.signature(mid, sent["text"]))
+                      callback_data=self.signature(mid, caption, key, url))
         try:
             self.api("editMessageReplyMarkup", chat_id=self.owner, message_id=mid,
-                     reply_markup={"inline_keyboard": [[button]]})
+                     reply_markup={"inline_keyboard": [
+                         [dict(text="📰 អានអត្ថបទដើម", url=url)], [button]]})
         except RuntimeError:
             self.private("មិនអាចភ្ជាប់ប៊ូតុងអនុម័តបានទេ។ សូមផ្ញើ /post ម្ដងទៀត។")
             raise
         self.drafts += 1
-        logging.info("Private draft delivered with approval button")
+        logging.info("Private draft delivered with approval button, photo=%s", bool(media))
+
+    @staticmethod
+    def source_url(msg):
+        rows = (msg.get("reply_markup") or {}).get("inline_keyboard", [])
+        if len(rows) == 2 and rows[0] and rows[1]:
+            url = rows[0][0].get("url")
+            if trusted_link(url):
+                return url
+        return None
 
     def approve(self, query):
         msg = query.get("message") or {}
@@ -98,9 +110,10 @@ class Bot:
             return
         mid = msg.get("message_id")
         text = msg.get("caption") if media else msg.get("text")
-        if not (mid and text and msg.get("from", {}).get("id") == self.identity["id"]
+        url = self.source_url(msg)
+        if not (url and mid and text and msg.get("from", {}).get("id") == self.identity["id"]
                 and hmac.compare_digest(str(query.get("data", "")).encode(),
-                                        self.signature(mid, text, image.get("file_unique_id")).encode())):
+                                        self.signature(mid, text, image.get("file_unique_id"), url).encode())):
             return
         if not 0 <= time.time() - msg.get("date", 0) <= TTL:
             self.private("Approval expired. Request a fresh /post.")
@@ -132,15 +145,16 @@ class Bot:
         mid = original.get("message_id")
         text = original.get("text")
         buttons = (original.get("reply_markup") or {}).get("inline_keyboard", [])
-        if not (mid and text and fits_caption(text) and buttons and buttons[0]
+        url = self.source_url(original)
+        if not (url and mid and text and fits_caption(text) and buttons and buttons[0]
                 and original.get("from", {}).get("id") == self.identity["id"]
                 and 0 <= time.time() - original.get("date", 0) <= TTL
-                and buttons[0][0].get("callback_data") == self.signature(mid, text)):
+                and buttons[1][0].get("callback_data") == self.signature(mid, text, None, url)):
             return self.private("សូមឆ្លើយតបទៅសេចក្ដីព្រាងជាអត្ថបទដែលនៅមានសុពលភាព។ /post")
         self.api("editMessageText", chat_id=self.owner, message_id=mid,
                  text="Draft closed · " + CHANNEL + "\n\n" + text,
                  reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
-        self.review(text, msg["photo"][-1]["file_id"])
+        self.review(text, msg["photo"][-1]["file_id"], url)
 
     def handle(self, update):
         query = update.get("callback_query")
@@ -171,15 +185,17 @@ class Bot:
             logging.info("Owner draft request received after %d seconds", int(age))
             self.private("កំពុងពិនិត្យប្រភពព័ត៌មាន និងរៀបចំសេចក្ដីព្រាងជាភាសាខ្មែរ។")
         try:
-            text = report(topic, draft)
+            result = report(topic, draft)
         except Exception:
             self.private("មិនអាចផ្ទៀងផ្ទាត់ព័ត៌មានបាននៅពេលនេះទេ។ សូមព្យាយាមម្ដងទៀត។")
             raise
-        if not text:
+        if not result and draft:
+            return self.private("មិនទាន់មានព័ត៌មានដែលមានប្រភពដើម និងព័ត៌មានលម្អិតគ្រប់គ្រាន់សម្រាប់រៀបចំសេចក្ដីព្រាងក្នុងរយៈពេល ២៤ ម៉ោងចុងក្រោយនេះទេ។")
+        if not result:
             logging.info("No reviewed story available for private request")
             return self.private("មិនមានព័ត៌មានបច្ចេកវិទ្យាដែលឆ្លងកាត់ការត្រួតពិនិត្យក្នុងរយៈពេល ២៤ ម៉ោងចុងក្រោយនេះទេ។")
         if draft:
-            return self.review(result["text"], result.get("photo"))
+            return self.review(result["text"], result.get("photo"), result["url"])
         for story in result:
             if not private_photo(self.api, self.owner, story.get("photo"), story["text"]):
                 self.private(story["text"])
@@ -197,7 +213,16 @@ class Bot:
             args = dict(timeout=wait, limit=50, allowed_updates=["message", "callback_query"])
             if offset is not None:
                 args["offset"] = offset
-            updates = self.api("getUpdates", **args)
+            # Retry only the read. Never replay an uncertain Telegram send.
+            for attempt in range(3):
+                try:
+                    updates = self.api("getUpdates", **args)
+                    break
+                except RuntimeError as exc:
+                    if attempt == 2 or str(exc) != "getUpdates unavailable":
+                        raise
+                    logging.warning("Temporary Telegram polling failure, retrying")
+                    time.sleep(2 ** attempt)
             if not updates:
                 if time.monotonic() + 1 < deadline:
                     continue
@@ -231,5 +256,5 @@ if __name__ == "__main__":
     if os.getenv("RADAR_SETUP") == "true":
         bot.api("setMyCommands", commands=[dict(command=k, description=v) for k, v in COMMANDS.items()],
                 scope={"type": "chat", "chat_id": bot.owner})
-        logging.info("Private menu installed. Channel permission verified: %s", bot.can_post())
+        logging.info("Private menu installed. %s permission verified: %s", CHANNEL, bot.can_post())
     bot.poll(listen_seconds=150)
