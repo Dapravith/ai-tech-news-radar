@@ -13,7 +13,7 @@ permissions:
 jobs:
   commands:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     concurrency:
       group: radar-commands-${{ github.ref }}
       cancel-in-progress: false
