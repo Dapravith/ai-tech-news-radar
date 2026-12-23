@@ -29,6 +29,8 @@ class PrivateAgentTests(unittest.TestCase):
         self.item = dict(title="ក្រុមហ៊ុនដាក់ឱ្យប្រើកម្មវិធីបញ្ញាសិប្បនិម្មិតថ្មី",
                          lead="", points=[], impact="", approved=True)
 
+        self.item.update(lead="កម្មវិធីថ្មីនេះអាចប្រើបានហើយ។", lead_quote=self.row["summary"])
+
         def reply(prompt, data):
             return [dict(self.item, id=d.get("evidence", d)["id"]) for d in data]
         self.model = self.enterContext(patch.object(agent, "model", side_effect=reply))
@@ -139,7 +141,7 @@ class PrivateAgentTests(unittest.TestCase):
     def test_evidence_for_extra_text(self):
         row = dict(self.row, category="Technology")
         lead = "កម្មវិធីនេះអាចប្រើបានហើយ។"
-        self.item.update(lead=lead, points=["គ្មានប្រភព"], impact="គ្មានប្រភព")
+        self.item.update(lead=lead, lead_quote="", points=["គ្មានប្រភព"], impact="គ្មានប្រភព")
         self.assertNotIn(lead, agent.render(row, self.item))
         self.item.update(lead_quote=row["summary"])
         self.assertIn(lead, agent.render(row, self.item))
@@ -175,10 +177,10 @@ class ScheduledDraftTests(unittest.TestCase):
                                     TELEGRAM_BOT_TOKEN='legacy'))
         self.row = dict(title='AI software launches', source='BBC Technology',
                         url='https://www.bbc.com/a', published=agent.utc_now(),
-                        summary='', photo='https://ichef.bbci.co.uk/a.jpg')
+                        summary='The new AI software is available now.', photo='https://ichef.bbci.co.uk/a.jpg')
         self.enterContext(patch.object(agent, 'collect', return_value=([self.row], False)))
         self.verdict = dict(id='S1', title='កម្មវិធីបញ្ញាសិប្បនិម្មិតថ្មី',
-                            lead='', impact='', points=[], approved=True)
+                            lead='កម្មវិធីថ្មីនេះអាចប្រើបានហើយ។', lead_quote=self.row['summary'], impact='', points=[], approved=True)
         self.model = self.enterContext(patch.object(agent, 'model', return_value=[self.verdict]))
         self.api = self.enterContext(patch.object(radar_bot, 'telegram', side_effect=self.reply))
 
@@ -199,7 +201,7 @@ class ScheduledDraftTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in self.model.call_args_list], [agent.WRITE, agent.REVIEW])
         self.assertEqual([c.args[1] for c in self.api.call_args_list],
                          ['getMe','sendPhoto','editMessageReplyMarkup'])
-        button = self.api.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]
+        button = self.api.call_args.kwargs['reply_markup']['inline_keyboard'][1][0]
         self.assertIn('@agenttexh', button['text'])
         self.assertTrue(button['callback_data'].startswith('publish:'))
         self.assertTrue(self.path.exists())
@@ -264,3 +266,32 @@ class ScheduledDraftTests(unittest.TestCase):
         self.row.update(title='New AI chip announced')
         self.deliver(self.path)
         self.assertEqual(self.model.call_count, 2)
+
+    def test_no_headline_only_draft(self):
+        self.verdict.update(lead='', lead_quote='')
+        self.assertEqual(self.deliver(self.path),0)
+        self.assertTrue(all(c.args[1]=='getMe' for c in self.api.call_args_list))
+
+    def test_evidence_for_brief_points(self):
+        row = dict(self.row,category=agent.GLOBAL)
+        row['summary'] += ' A pilot program will begin in Phnom Penh.'
+        self.verdict.update(points=[
+            {'text':'គម្រោងសាកល្បងនឹងចាប់ផ្ដើមនៅភ្នំពេញ។','quote':'A pilot program will begin in Phnom Penh.'},
+            {'text':'ចំណុចមិនពិត','quote':'This is an invented statement.'}])
+        text = agent.render(row,self.verdict)
+        self.assertIn('ចំណុចសំខាន់ៗ',text)
+        self.assertIn('ភ្នំពេញ',text)
+        self.assertNotIn('ចំណុចមិនពិត',text)
+
+    def test_direct_source_only(self):
+        for url in ['https://bbc.com.example.com/a', 'https://user@bbc.com/a',
+                    'http://bbc.com/a','https://news.google.com/rss/articles/a',
+                    'https://www.bbc.com/', 'https://www.bbc.com:8443/a']:
+            self.assertFalse(agent.trusted_link(url))
+        self.assertFalse(agent.trusted_link('https://www.bbc.com/a','WIRED'))
+
+    def test_article_paragraphs(self):
+        parser = agent.ArticleText()
+        paragraph = 'This text is part of the main news article on technology.'
+        parser.feed('<article><script>bad</script><p>'+paragraph+'</p><aside><p>'+paragraph+'</p></aside></article>')
+        self.assertEqual(parser.paragraphs,[paragraph])
