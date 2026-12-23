@@ -209,10 +209,11 @@ class ScheduledDraftTests(unittest.TestCase):
     def test_negative_or_conflicting_review_sends_nothing(self):
         rejected = dict(self.verdict, approved=False)
         for verdicts in ([rejected], [rejected, self.verdict], [dict(self.verdict, approved='true')]):
+            self.path.unlink(missing_ok=True)
             self.model.side_effect = [[self.verdict], verdicts]
             self.deliver(self.path)
         self.assertTrue(all(c.args[1]=='getMe' for c in self.api.call_args_list))
-        self.assertFalse(self.path.exists())
+        self.assertNotIn('last', agent.load_state(self.path))
 
     def test_no_token_fallback(self):
         for token in ('', 'legacy'):
@@ -230,3 +231,36 @@ class ScheduledDraftTests(unittest.TestCase):
         history = agent.load_state(self.path)
         self.assertIn('0', history)
         self.assertNotIn('1', history)
+
+    def test_fresh_delivery_after_five_minutes(self):
+        now = self.row['published']
+        with patch.object(agent, 'utc_now', return_value=now) as clock:
+            self.assertEqual(self.deliver(self.path), 1)
+            clock.return_value += timedelta(minutes=5)
+            self.row.update(url='https://www.bbc.com/b',title='New AI chip announced',
+                            published=clock.return_value)
+            self.assertEqual(self.deliver(self.path), 1)
+            clock.return_value += timedelta(minutes=5)
+            self.assertEqual(self.deliver(self.path), 0)
+
+    def test_gap_and_stale_boundary(self):
+        self.row['published'] -= timedelta(hours=13)
+        self.assertEqual(self.deliver(self.path), 0)
+        self.row['published'] += timedelta(hours=3)
+        self.assertEqual(self.deliver(self.path), 1)
+
+    def test_recent_before_catchup(self):
+        older = dict(self.row, title='Another AI software update',url='https://www.bbc.com/b',
+                     published=self.row['published']-timedelta(hours=6))
+        with patch.object(agent, 'collect', return_value=([older,self.row],False)):
+            self.deliver(self.path)
+        self.assertEqual(len(self.model.call_args_list[0].args[1]),1)
+
+    def test_rejected_shortlist_cache(self):
+        self.model.return_value = []
+        self.deliver(self.path)
+        self.deliver(self.path)
+        self.assertEqual(self.model.call_count, 1)
+        self.row.update(title='New AI chip announced')
+        self.deliver(self.path)
+        self.assertEqual(self.model.call_count, 2)
