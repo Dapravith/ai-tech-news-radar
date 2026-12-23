@@ -14,8 +14,8 @@ in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
 Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
-For public posts and approval drafts, the bot selects direct HTTPS publisher URLs.
-It includes up to 3,600 characters from the RSS entry or accessible paragraphs
+For approval drafts only, the bot selects direct HTTPS publisher URLs.
+It includes up to 2,400 characters from the RSS entry or accessible paragraphs
 inside the article. The model receives public evidence, never bot credentials.
 A lead and each optional point require a matching source span. This checks
 the presence of evidence, not the accuracy of the translation. Index-only

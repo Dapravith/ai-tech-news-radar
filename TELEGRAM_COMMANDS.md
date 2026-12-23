@@ -55,22 +55,10 @@ preview. Send the photo as an image, not as a file. A caption exceeding
 Telegram's limit stays text-only. Private alerts and news replies are delivered
 one story per message to keep photos paired with the right caption.
 
-## Optional manual drafts
+## Review before publishing
 
 Use /post for a fresh Khmer brief. Open អានអត្ថបទដើម in the private draft to
 read the publisher's article. Compare it with the headline, summary, optional
 key facts and photo. Only press អនុម័ត if the preview is correct. The source
 button is private. The public post retains the source name, publication date
 and hashtag footer. An old draft without a source button must be regenerated.
-
-## Correct a published story
-
-The private receipt includes the source, post link and a Khmer recheck button.
-Press it to request a fresh source comparison, or reply to that message with
-/edit followed by your instructions. Example: /edit Clarify who reported the outage.
-Up to 500 characters of the correction note go to the model. Do not include
-secrets. The bot rechecks the same article and edits the original post directly
-if the revised copy passes review. It leaves photos and message IDs unchanged.
-It needs the article to remain in the feed within the 36-hour review window.
-If the source disappears, no supported change is found or the revised caption
-is too long, the message stays unchanged. Use the newest receipt for later edits.
