@@ -89,3 +89,36 @@ class TestBot(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.bot.poll()
             api.assert_called_once_with('getWebhookInfo')
+
+    def test_delayed_plain_post(self):
+        msg = dict(self.msg, text="/post", date=int(time.time())-4000)
+        self.bot.handle(dict(message=msg))
+        self.report.assert_called_once_with('news', True)
+        self.assertEqual(self.bot.drafts, 1)
+        self.assertEqual(self.calls[-1][0], 'editMessageReplyMarkup')
+        self.assertFalse(self.posts())
+
+    def test_expired_post_and_approval(self):
+        self.bot.handle(dict(message=dict(self.msg, text="/post", date=1)))
+        self.report.assert_not_called()
+        self.assertIn('/post', self.calls[-1][1]['text'])
+        q = self.draft()
+        q['message']['date'] = int(time.time()) - 1900
+        self.bot.handle(dict(callback_query=q))
+        self.assertFalse(self.posts())
+
+    def test_poll_ack_one_by_one(self):
+        self.updates = [dict(update_id=i,message=dict(self.msg,text='/help')) for i in [90,95]]
+        self.bot.poll()
+        self.assertEqual([v.get('offset') for k,v in self.calls if k=='getUpdates'], [None,91,96])
+
+    def test_empty_review_explained(self):
+        self.report.return_value = None
+        self.bot.handle(dict(message=self.msg))
+        self.assertIn('២៤', self.calls[-1][1]['text'])
+        self.assertFalse(self.posts())
+
+    def test_listen_after_idle(self):
+        with patch.object(r.time, 'monotonic', side_effect=[0,0,15,15,30]):
+            self.bot.poll(listen_seconds=30)
+        self.assertEqual([v['timeout'] for k,v in self.calls if k=='getUpdates'], [15,15])
