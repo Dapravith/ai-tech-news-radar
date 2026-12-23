@@ -254,7 +254,13 @@ def edit(rows):
         if not drafts:
             return []
         checked = model(REVIEW, [dict(evidence=evidence[i], draft=d) for i,d in drafts.items()])
-        approved = {d['id']:d for d in checked if d.get('approved') is True and d['id'] in drafts}
+        # A repeated or contradictory verdict is ambiguous. Require exactly
+        # one explicit affirmative review for each candidate we deliver.
+        approved = {}
+        for label in drafts:
+            verdicts = [d for d in checked if isinstance(d, dict) and d.get('id') == label]
+            if len(verdicts) == 1 and verdicts[0].get('approved') is True:
+                approved[label] = verdicts[0]
         output = []
         for label, row in by_label.items():
             if label in approved:
@@ -271,7 +277,7 @@ def edit(rows):
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)
         raise RuntimeError('Khmer review failed') from None
 
-def run(path, send=False):
+def run(path, send=False, *, review=None):
     now = utc_now()
     seen = load_state(path)
     if any(parse_datetime(value) is None for value in seen.values()):
@@ -279,7 +285,7 @@ def run(path, send=False):
     if send:
         token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-        if not token or not re.fullmatch("[1-9][0-9]*", chat):
+        if (review is None and not token) or not re.fullmatch("[1-9][0-9]*", chat):
             raise ValueError("Set a bot token and positive private TELEGRAM_CHAT_ID")
         last = parse_datetime(seen.get("last", ""))
         if last and now - last < COOLDOWN:
@@ -303,18 +309,24 @@ def run(path, send=False):
         return telegram(token, method, **args)
 
     for row in selected:
-        if not private_photo(api, chat, row.get("photo"), row["text"]):
+        if review is not None:
+            review(row["text"], row.get("photo"))
+        elif not private_photo(api, chat, row.get("photo"), row["text"]):
             send_telegram(escape(row["text"]), token, chat)
+        remember(path, seen, row)
+    logging.info("Telegram accepted %d stories", len(selected))
+
+
+def remember(path, seen, row):
+    # Persist only after the private message and its approval button succeed.
     stamp = utc_now()
     seen["last"] = stamp.isoformat()
-    for row in selected:
-        seen[row["id"]] = seen[headline(row)] = seen["last"]
+    seen[row["id"]] = seen[headline(row)] = seen["last"]
     recent = {k: v for k, v in seen.items() if parse_datetime(v) >= stamp - timedelta(days=7)}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(recent, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(path)
-    logging.info("Telegram accepted %d stories", len(selected))
 
 
 if __name__ == "__main__":
