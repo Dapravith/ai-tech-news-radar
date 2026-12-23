@@ -33,7 +33,7 @@ HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blo
 KH = re.compile(r'\b(?:cambodia\w*|khmer|phnom penh|bakong|khqr)\b|កម្ពុជា|ខ្មែរ|ភ្នំពេញ', re.I)
 TECH = re.compile(
     r'\b(?:ai|artificial intelligence|machine learning|llms?|openai|anthropic|chatgpt|'
-    r'software|hardware|apps?|tech(?:nology|nologies)?|digital|cyber\w*|malware|ransomware|'
+    r'xbox|roblox|playstation|data analytics|software|hardware|apps?|tech(?:nology|nologies)?|digital|cyber\w*|malware|ransomware|'
     r'data (?:cent(?:er|re)s?|breach\w*|privacy)|hackers?|chipsets?|chips?|semiconductors?|'
     r'robots?|robotics|telecom\w*|internet|5g|smartphones?|iphone\w*|android|fintech|'
     r'cloud computing|blockchain|open source|github|bakong|khqr|satellites?|quantum computing)\b'
@@ -90,14 +90,22 @@ def shortlist(articles, seen, now, window, topic='news'):
             continue
         # Exclude publisher suffixes and aggregator-generated nested headlines.
         subject = title.removesuffix(' - ' + row.get('publisher', ''))
-        if not TECH.search(subject):
+        if len(subject.strip()) < 12 or not TECH.search(subject):
             continue
-        category = LOCAL if KH.search(subject) else GLOBAL
+        local = KH.search(subject)
+        if not local and source.startswith('Google News Cambodia'):
+            continue
+        category = LOCAL if local else GLOBAL
         if topic == 'cambodia' and category != LOCAL:
             continue
         pool.append(dict(row, category=category, summary='' if indexed else row.get('summary','')))
     # select_stories applies the repository's Google News publisher allowlist.
-    return select_stories(pool, seen, now)[:4]
+    # Reserve space for each region so a busy feed cannot crowd out the other.
+    candidates = []
+    for region in (LOCAL, GLOBAL):
+        group = [r for r in pool if r['category'] == region]
+        candidates.extend(select_stories(group, seen, now)[:3])
+    return sorted(candidates, key=lambda r: r['rank'], reverse=True)
 
 
 def model(prompt, data):
@@ -189,6 +197,10 @@ def edit(rows):
                 text = render(row, approved[row['id']])
                 if text:
                     output.append(dict(row, text=text))
+        if output:
+            other = next((r for r in output if r['category'] != output[0]['category']), None)
+            if other:
+                return [output[0], other]
         return output[:2]
     except Exception as exc:
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)
