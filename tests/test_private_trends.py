@@ -246,6 +246,9 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(self.deliver(self.path), 0)
 
     def test_gap_and_stale_boundary(self):
+        now = agent.utc_now()
+        agent.save_state(self.path, {"last-linked-brief":now.isoformat(),
+                                     "last":(now-timedelta(hours=4)).isoformat()}, now)
         self.row['published'] -= timedelta(hours=13)
         self.assertEqual(self.deliver(self.path), 0)
         self.row['published'] += timedelta(hours=3)
@@ -300,3 +303,19 @@ class ScheduledDraftTests(unittest.TestCase):
         self.verdict['lead'] = self.verdict['title'] + '។'
         self.assertEqual(self.deliver(self.path), 0)
         self.assertTrue(all(call.args[1] == 'getMe' for call in self.api.call_args_list))
+
+    def test_auto_brief_without_command(self):
+        now = agent.utc_now()
+        agent.save_state(self.path, {'last':(now-timedelta(minutes=12)).isoformat()}, now)
+        self.row['published'] = now-timedelta(hours=18)
+        self.assertEqual(self.deliver(self.path),1)
+        keyboard = self.api.call_args.kwargs['reply_markup']['inline_keyboard']
+        self.assertEqual( keyboard[0][0]['url'], self.row['url'])
+        self.assertIn('@agenttexh',keyboard[1][0]['text'])
+        self.assertIn('last-linked-brief',agent.load_state(self.path))
+        self.assertTrue(all(c.kwargs.get('chat_id',123)==123 for c in self.api.call_args_list))
+
+    def test_auto_brief_excludes_stale_news(self):
+        self.row['published'] -= timedelta(hours=25)
+        self.assertEqual(self.deliver(self.path),0)
+        self.model.assert_not_called()
