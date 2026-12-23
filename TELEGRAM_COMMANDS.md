@@ -15,7 +15,9 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
    after setup to register the private menu and check channel access.
    This also processes pending commands. No sample channel post is sent.
 4. Send /status, /news or /tech (combined), or /cambodia (local tech only). Polls are scheduled every five
-   minutes, but GitHub can delay or drop them. Requests expire after 30 minutes.
+   minutes, but GitHub can delay or drop them. Private commands expire after six hours.
+   Public approval still expires 30 minutes after the draft was created.
+   If a command is delayed, run the workflow manually on main to poll now.
    If a draft is close to expiry, request another. Telegram's callback
    spinner can time out while the poll is pending. Check for the bot's receipt.
 5. /post, /post tech or /post cambodia creates one private draft. Check
@@ -25,8 +27,9 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
    invalid sender, wrong chat, missing posting permission or expired draft
    cannot publish. Check the channel if a receipt is missing before retrying.
 
-A single job polls up to 50 updates and acknowledges the batch before
-processing. A crash or timeout can lose commands. Resubmit missed requests
+A job listens for about 150 seconds and stays available for at least 100
+seconds after creating a draft, within the eight-minute job timeout. Each
+update is acknowledged separately before processing. A crash or timeout can lose commands. Resubmit missed requests
 after checking delivery. No credentials or messages are persisted to Git
 by the listener. The separate Private trending agent scans every 15 minutes
 with an hourly cooldown and uses RADAR_BOT_TOKEN when set. Existing public
