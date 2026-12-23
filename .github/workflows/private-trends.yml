@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['private_trends.py', 'scheduled_reviews.py']
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '2-57/5 * * * *'
   workflow_dispatch:
     inputs:
       send:
@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
+    if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -43,10 +43,12 @@ jobs:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
 
   deliver:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
     runs-on: ubuntu-latest
     timeout-minutes: 6
     concurrency: private-trending-agent
+    outputs:
+      drafts: ${{ steps.drafts.outputs.drafts }}
     permissions:
       contents: write
     env:
@@ -76,7 +78,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python scheduled_reviews.py --state "$STATE"
-      - name: Persist acknowledged deliveries only
+      - name: Persist delivery hashes and rejected shortlist fingerprints
         if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
         run: |
           set -euo pipefail
@@ -92,3 +94,27 @@ jobs:
           git config user.email 'ai-tech-radar[bot]@users.noreply.github.com'
           commit=$(git commit-tree "$tree" "${parents[@]}" -m 'Remember private alerts [skip ci]')
           git push origin "$commit:refs/heads/$BRANCH"
+
+  listen:
+    needs: deliver
+    if: needs.deliver.outputs.drafts == '1' || needs.deliver.outputs.drafts == '2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: radar-commands-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Listen for the owner's approval after delivery
+        env:
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+        run: python radar_bot.py
