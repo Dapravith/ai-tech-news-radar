@@ -10,7 +10,7 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
    The optional RADAR_MODEL variable defaults to openai/gpt-4.1-mini.
    Public titles and short feed excerpts go to OpenRouter. Charges may apply.
    Missing keys or review failures suppress news. See PRIVATE_TRENDS.md.
-3. Give the dedicated bot Post Messages in @dailynewsagents for publishing.
+3. Give the dedicated bot Post Messages in @agenttexh for publishing.
    Run Actions → Private Telegram commands → Run workflow on main once
    after setup to register the private menu and check channel access.
    This also processes pending commands. No sample channel post is sent.
@@ -23,7 +23,7 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
 5. /post, /post tech or /post cambodia creates one private draft. Check
    the facts in the named publication before tapping Approve. Ignore to let it expire.
    A tap authorizes only the displayed text, which is sent unchanged to
-   @dailynewsagents after the bot closes the approval. A changed message,
+   @agenttexh after the bot closes the approval. A changed message,
    invalid sender, wrong chat, missing posting permission or expired draft
    cannot publish. Check the channel if a receipt is missing before retrying.
 
@@ -36,3 +36,7 @@ with an hourly cooldown and uses RADAR_BOT_TOKEN when set. Existing public
 reports stay on their original schedules. To stop polling disable Private
 Telegram commands under Actions. Disable Private trending agent separately
 to stop private alerts.
+
+Only new approved drafts go to @agenttexh. Request a fresh /post after
+the channel change. Buttons signed for @dailynewsagents cannot authorize
+a post to the new destination. Legacy public reports remain separate.

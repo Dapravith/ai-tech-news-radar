@@ -14,7 +14,7 @@ from datetime import timedelta
 from private_trends import collect, edit, shortlist
 from trending_radar import utc_now
 
-CHANNEL = "@dailynewsagents"
+CHANNEL = "@agenttexh"
 TTL = 1800
 COMMAND_TTL = 6 * 3600
 COMMANDS = {
@@ -137,7 +137,7 @@ class Bot:
         words = msg.get("text", "").lower().split()
         command = words[0].split("@")[0] if words else ""
         if command == "/status":
-            return self.private("Online. " + ("Channel ready." if self.can_post() else
+            return self.private(f"Online. {CHANNEL} " + ("Channel ready." if self.can_post() else
                                                "Channel posting permission missing or unavailable."))
         if command not in ("/news", "/tech", "/cambodia", "/post"):
             return self.private(HELP)
@@ -203,5 +203,5 @@ if __name__ == "__main__":
     if os.getenv("RADAR_SETUP") == "true":
         bot.api("setMyCommands", commands=[dict(command=k, description=v) for k, v in COMMANDS.items()],
                 scope={"type": "chat", "chat_id": bot.owner})
-        logging.info("Private menu installed. Channel permission verified: %s", bot.can_post())
+        logging.info("Private menu installed. %s permission verified: %s", CHANNEL, bot.can_post())
     bot.poll(listen_seconds=150)
