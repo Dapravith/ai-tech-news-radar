@@ -1,26 +1,26 @@
-# Private trending agent
+# Khmer technology alerts and drafts
 
-A single Python editor uses the seven topic groups in trending_radar.py.
-It reads RSS entries up to three hours old, checks publisher metadata,
-filters duplicates and shortlists up to seven items. Trending means
-recent editorial significance. Social share counts are unavailable.
+One editor covers Cambodia and international technology. The scheduled window
+is three hours. Commands and previews use 24 hours. /news and /tech cover both
+regions. /cambodia filters for local technology. /post and /post cambodia
+offer one private draft. Request a new draft after this format change.
 
-## Enable on main
+The editor checks publication dates, feed domains and the existing Google News
+publisher allowlist. Google News is an index. Only the reported publisher is
+credited. Indexed headlines get no extra prose. RSS publication dates are shown
+in Cambodia time and may differ from product launch dates. Ranking uses recency,
+headline significance, publisher and local relevance. No social engagement
+counts are available. Up to two stories pass through writing and a separate
+Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
+It sees only public metadata and excerpts. Neither pass reads full articles or
+independently verifies facts. Review the named source before approving a draft.
 
-1. Start a private chat with your bot and send /start.
-2. Under Settings → Secrets and variables → Actions, verify TELEGRAM_BOT_TOKEN
-   and TELEGRAM_CHAT_ID (your positive numeric user chat ID). Keep both secret.
-3. Set OPENROUTER_API_KEY for AI selection. The model receives public RSS
-   excerpts, titles, categories, publisher names and story IDs only. It can
-   choose up to three IDs or stay silent. Only feed text and links are rendered.
-   Missing key, provider errors or invalid IDs trigger local ranking with
-   MIN_RANK = 58. A valid empty list suppresses the alert.
-4. Merge the workflow into main. Scheduled delivery starts automatically.
-   Allow Actions to write the private-trend-history branch. This public
-   branch contains story hashes and timestamps, never chat IDs or tokens.
-5. In Actions → Private trending agent, leave send unchecked for a no-send
-   RSS preview without secrets or prior history. Check send on main to run
-   a real delivery subject to the same freshness and cooldown rules.
+Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
+RADAR_MODEL defaults to openai/gpt-4o-mini. Review failure stops delivery.
+Source labels, dates and final hashtags come from code. No article URLs appear.
+On main, changes to private_trends.py trigger a no-send preview with the model.
+PR and manual no-send previews count candidates without secrets. Use the send
+option on main for a real private run. Keep history branch writes enabled.
 
 The schedule requests scans at minutes 07, 22, 37 and 52 every hour.
 GitHub may delay runs. After delivery, runs skip fetching for one hour.

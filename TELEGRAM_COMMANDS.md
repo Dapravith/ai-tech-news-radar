@@ -6,20 +6,20 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
 1. Send /start in a private chat with the dedicated bot.
 2. In Settings → Secrets and variables → Actions set RADAR_BOT_TOKEN and
    TELEGRAM_CHAT_ID (positive numeric owner ID). Leave TELEGRAM_BOT_TOKEN
-   unchanged for legacy reports. Set OPENROUTER_API_KEY for Khmer summaries.
+   unchanged for legacy reports. Set OPENROUTER_API_KEY for Khmer writing and review.
    The optional RADAR_MODEL variable defaults to openai/gpt-4o-mini.
    Public titles and short feed excerpts go to OpenRouter. Charges may apply.
-   Missing keys and model failures fall back to original headlines.
+   Missing keys or review failures suppress news. See PRIVATE_TRENDS.md.
 3. Give the dedicated bot Post Messages in @dailynewsagents for publishing.
    Run Actions → Private Telegram commands → Run workflow on main once
    after setup to register the private menu and check channel access.
    This also processes pending commands. No sample channel post is sent.
-4. Send /status, /news, /tech or /cambodia. Polls are scheduled every five
+4. Send /status, /news or /tech (combined), or /cambodia (local tech only). Polls are scheduled every five
    minutes, but GitHub can delay or drop them. Requests expire after 30 minutes.
    If a draft is close to expiry, request another. Telegram's callback
    spinner can time out while the poll is pending. Check for the bot's receipt.
 5. /post, /post tech or /post cambodia creates one private draft. Check
-   the facts against its link before tapping Approve. Ignore to let it expire.
+   the facts in the named publication before tapping Approve. Ignore to let it expire.
    A tap authorizes only the displayed text, which is sent unchanged to
    @dailynewsagents after the bot closes the approval. A changed message,
    invalid sender, wrong chat, missing posting permission or expired draft
