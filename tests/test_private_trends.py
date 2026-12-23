@@ -145,4 +145,13 @@ class PrivateAgentTests(unittest.TestCase):
         self.assertIn(lead, agent.render(row, self.item))
         self.assertNotIn("គ្មានប្រភព", agent.render(row, self.item))
         row["title"] = "AI software lawsuit"
+        self.item.update(title="ការស៊ើបអង្កេតលើកម្មវិធី AI")
+        self.assertIsNone(agent.render(row, self.item))
+        self.item.update(title="ពាក្យបណ្ដឹងទាក់ទងនឹងកម្មវិធី AI")
         self.assertNotIn(lead, agent.render(row, self.item))
+
+    def test_media_literacy(self):
+        row = dict(self.row, title="Media literacy amid AI scams", category="Cambodia")
+        self.assertIsNone(agent.render(row, self.item))
+        self.item.update(title="កម្ពុជាលើកកម្ពស់អក្ខរកម្មប្រព័ន្ធផ្សព្វផ្សាយ")
+        self.assertTrue(agent.render(row, self.item))
