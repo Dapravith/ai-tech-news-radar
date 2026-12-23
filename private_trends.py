@@ -409,17 +409,23 @@ def run(path, send=False, *, review=None):
     articles, _ = collect()
     window = WINDOW if send else timedelta(days=1)
     rows = shortlist(articles, seen, now, window, direct=bool(review) or not send)
-    # Recent candidates always win. Recover only if an extended gap left no
-    # fresh candidates, and never relabel an old item as breaking news.
-    if review and send and not rows and (not last or now - last >= WINDOW):
-        rows = shortlist(articles, seen, now, CATCH_UP, direct=True)
-        logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
+    # Prefer current news. An older plain alert or manual request should
+    # never suppress the first automatic source-linked brief of the day.
+    if review and send and not rows:
+        previous = parse_datetime(seen.get("last-linked-brief", ""))
+        today = now.astimezone(TZ_KH).date()
+        if previous is None or previous.astimezone(TZ_KH).date() < today:
+            rows = shortlist(articles, seen, now, timedelta(days=1), direct=True)
+            logging.info("Daily private review scan (24 hours), %d candidates", len(rows))
+        elif not last or now - last >= WINDOW:
+            rows = shortlist(articles, seen, now, CATCH_UP, direct=True)
+            logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
     if send and review and not rows:
         logging.info("No new eligible technology items in %d feed entries", len(articles))
         return
     if send and review:
         # Do not repeatedly pay for the same unchanged, rejected shortlist.
-        batch = 'batch:' + hashlib.sha256(json.dumps(sorted(
+        batch = 'linked-batch:' + hashlib.sha256(json.dumps(sorted(
             (r['id'], r['title'], r['summary']) for r in rows)).encode()).hexdigest()
         rejected = parse_datetime(seen.get(batch, ''))
         if rejected and now - rejected < timedelta(hours=1):
@@ -445,6 +451,7 @@ def run(path, send=False, *, review=None):
     for row in selected:
         if review is not None:
             review(row["text"], row.get("photo"), row["url"])
+            seen["last-linked-brief"] = utc_now().isoformat()
         elif not private_photo(api, chat, row.get("photo"), row["text"]):
             send_telegram(escape(row["text"]), token, chat)
         remember(path, seen, row)
