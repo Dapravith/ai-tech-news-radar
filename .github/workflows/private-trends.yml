@@ -3,18 +3,21 @@ name: Private trending agent
 on:
   push:
     branches: [main]
-    paths: ['private_trends.py']
+    paths: ['private_trends.py', 'scheduled_reviews.py']
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       send:
-        description: Deliver eligible alerts to my private chat
+        description: Send reviewed drafts to my private chat for approval
         type: boolean
         default: false
   pull_request:
     paths:
       - private_trends.py
+      - scheduled_reviews.py
+      - news_media.py
+      - radar_bot.py
       - tests/test_private_trends.py
       - .github/workflows/private-trends.yml
 
@@ -64,14 +67,17 @@ jobs:
             git show FETCH_HEAD:seen.json > "$STATE"
             echo "PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-      - name: Scan and deliver privately
+      - name: Review stories and send private approval drafts
+        id: drafts
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: python private_trends.py --send --state "$STATE"
+        run: python scheduled_reviews.py --state "$STATE"
       - name: Persist acknowledged deliveries only
+        if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
         run: |
           set -euo pipefail
           [[ -f "$STATE" ]] || exit 0
