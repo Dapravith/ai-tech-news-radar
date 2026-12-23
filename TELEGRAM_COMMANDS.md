@@ -31,8 +31,8 @@ A job listens for about 150 seconds and stays available for at least 100
 seconds after creating a draft, within the eight-minute job timeout. Each
 update is acknowledged separately before processing. A crash or timeout can lose commands. Resubmit missed requests
 after checking delivery. No credentials or messages are persisted to Git
-by the listener. The separate Private trending agent scans every 15 minutes
-with an hourly cooldown and uses RADAR_BOT_TOKEN when set. Existing public
+by the listener. The separate Private trending agent requests scans every five minutes
+using RADAR_BOT_TOKEN and starts a listener after sending private drafts. Existing public
 reports stay on their original schedules. To stop polling disable Private
 Telegram commands under Actions. Disable Private trending agent separately
 to stop private alerts.
