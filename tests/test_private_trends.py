@@ -361,3 +361,14 @@ class ScheduledDraftTests(unittest.TestCase):
         self.assertIn('#CyberSecurity',text)
         self.assertNotIn('💡',agent.render(row,dict(item,impact_quote='unsupported'),brief=True))
         self.assertIsNone(agent.render(row,dict(item,title='សុវត្ថិភាពខ្ពស់បំផុត'),brief=True))
+
+    def test_invalid_response_entries_do_not_publish(self):
+        self.model.return_value = [None, {}, {"draft":self.verdict}]
+        self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.assertTrue(all(c.args[1]=='getMe' for c in self.api.call_args_list))
+
+    def test_only_local_evidence_labels_resolve(self):
+        self.verdict.update(lead_quote='P1')
+        self.assertEqual(self.deliver(self.path),1)
+        self.assertEqual(agent.resolve_quotes(dict(lead_quote='P1'), {'P1':'local'})['lead_quote'],'local')
+        self.assertEqual(agent.resolve_quotes(dict(lead_quote='P1'), {})['lead_quote'],'P1')
