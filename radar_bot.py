@@ -197,7 +197,16 @@ class Bot:
             args = dict(timeout=wait, limit=50, allowed_updates=["message", "callback_query"])
             if offset is not None:
                 args["offset"] = offset
-            updates = self.api("getUpdates", **args)
+            # Retry only the read. Never replay an uncertain Telegram send.
+            for attempt in range(3):
+                try:
+                    updates = self.api("getUpdates", **args)
+                    break
+                except RuntimeError as exc:
+                    if attempt == 2 or str(exc) != "getUpdates unavailable":
+                        raise
+                    logging.warning("Temporary Telegram polling failure, retrying")
+                    time.sleep(2 ** attempt)
             if not updates:
                 if time.monotonic() + 1 < deadline:
                     continue
