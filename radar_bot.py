@@ -8,7 +8,7 @@ import re
 import time
 from datetime import timedelta
 
-from news_media import telegram, private_photo, fits_caption
+from news_media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
 
 from private_trends import collect, edit, shortlist, trusted_link
 from trending_radar import utc_now
@@ -20,7 +20,8 @@ COMMANDS = {
     "news": "Top technology news",
     "tech": "Technology",
     "cambodia": "Cambodian technology",
-    "post": "Review one draft privately before posting",
+    "post": "Optional manual draft",
+    "edit": "Reply to a publication receipt with /edit and your corrections",
     "status": "Check channel permissions",
     "help": "Show available commands",
 }
@@ -39,6 +40,7 @@ def report(topic, draft):
     return stories[:2]
 
 
+HELP += "\nReply to a private channel receipt with /edit and correction notes to update that post."
 HELP += "\nReply to a text draft with your own photo to preview it before approval."
 
 
@@ -49,6 +51,7 @@ class Bot:
         self.owner = int(owner)
         self.token = token
         self.drafts = 0
+        self.receipt_failed = False
         self.identity = self.api("getMe")
 
     def api(self, method, **args):
@@ -65,6 +68,83 @@ class Bot:
         return self.api("sendMessage", chat_id=self.owner, text=text,
                         link_preview_options={"is_disabled": True}, **args)
 
+    def correction_key(self, post_id, photo, url, text):
+        payload = json.dumps([CHANNEL, self.owner, post_id, photo, url, text]).encode()
+        mac = hmac.new(self.token.encode(), payload, hashlib.sha256).hexdigest()[:32]
+        return f"revise:{post_id}:{int(photo)}:{mac}"
+
+    def receipt(self, post_id, photo, url, text):
+        # Keep article and correction links in the owner's chat only.
+        keyboard = [
+            [dict(text="📰 អានអត្ថបទដើម", url=url),
+             dict(text="📣 មើលការផ្សាយ", url=f"https://t.me/{CHANNEL[1:]}/{post_id}")],
+            [dict(text="✏️ ពិនិត្យ និងកែសម្រួលឡើងវិញ",
+                  callback_data=self.correction_key(post_id, photo, url, text))],
+        ]
+        self.private(text, entities=bold_sections(text), reply_markup={"inline_keyboard": keyboard})
+
+    def publish(self, text, photo, url):
+        """Send a reviewed scheduled item once. Never retry after an ambiguous response."""
+        if not trusted_link(url) or not self.can_post():
+            raise RuntimeError("Untrusted article or missing posting permission")
+        sent = None
+        if photo and fits_caption(text):
+            try:
+                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=photo, caption=text,
+                                caption_entities=bold_sections(text))
+            except PhotoRejected:
+                logging.warning("Telegram rejected the article image, sending text only")
+        if sent is None:
+            sent = self.api("sendMessage", chat_id=CHANNEL, text=text, entities=bold_sections(text),
+                            link_preview_options={"is_disabled": True})
+        self.drafts += 1
+        logging.info("Channel post confirmed, photo=%s", bool(sent.get("photo")))
+        try:
+            self.receipt(sent["message_id"], bool(sent.get("photo")), url, text)
+        except RuntimeError:
+            # A failed private notification cannot undo the public post.
+            self.receipt_failed = True
+            logging.error("Channel accepted post but private correction controls failed")
+
+    def revise(self, original, action, note):
+        url = self.source_url(original)
+        previous = original.get("text", "")
+        match = re.fullmatch(r"revise:([1-9][0-9]{0,15}):([01]):[0-9a-f]{32}", action)
+        if not (url and previous and match and original.get("from", {}).get("id") == self.identity["id"]):
+            return
+        post_id, photo = int(match[1]), match[2] == "1"
+        expected = self.correction_key(post_id, photo, url, previous)
+        if not hmac.compare_digest(expected, action):
+            return
+        self.private("កំពុងផ្ទៀងផ្ទាត់អត្ថបទដើម និងពិនិត្យការបកប្រែឡើងវិញ។")
+        try:
+            articles, _ = collect()
+            rows = shortlist([a for a in articles if a.get("url") == url], {}, utc_now(),
+                             timedelta(hours=36), direct=True)
+            result = edit(rows, brief=True, revision=(note, previous)) if rows else []
+        except Exception:
+            result = []
+        if not result or result[0]["url"] != url:
+            return self.private("មិនអាចផ្ទៀងផ្ទាត់ប្រភពដើមបានទេ។ អត្ថបទនៅដដែល។")
+        text = result[0]["text"]
+        if text == previous:
+            return self.private("គ្មានការកែប្រែទេ។")
+        if photo and not fits_caption(text):
+            return self.private("អត្ថបទថ្មីវែងពេកសម្រាប់រូបភាព។ អត្ថបទនៅដដែល។")
+        # Consume this signed receipt before mutating the original channel post.
+        self.api("editMessageReplyMarkup", chat_id=self.owner, message_id=original["message_id"],
+                 reply_markup={"inline_keyboard": []})
+        try:
+            if photo:
+                self.api("editMessageCaption", chat_id=CHANNEL, message_id=post_id,
+                         caption=text, caption_entities=bold_sections(text))
+            else:
+                self.api("editMessageText", chat_id=CHANNEL, message_id=post_id, text=text,
+                         entities=bold_sections(text), link_preview_options={"is_disabled": True})
+        except RuntimeError:
+            return self.private(f"Check the original post before retrying https://t.me/{CHANNEL[1:]}/{post_id}")
+        self.receipt(post_id, photo, url, text)
+
     def signature(self, mid, text, photo_id, url):
         fields = ["khmer-tech-v2", CHANNEL, self.owner, mid, text, url]
         if photo_id:
@@ -76,7 +156,7 @@ class Bot:
         if not trusted_link(url):
             raise ValueError("Missing trusted publisher article")
         # Bind approval to Telegram's returned text and message ID, never regenerated content.
-        sent = private_photo(self.api, self.owner, photo, text) or self.private(text)
+        sent = private_photo(self.api, self.owner, photo, text) or self.private(text, entities=bold_sections(text))
         media = sent.get("photo")
         key = media[-1]["file_unique_id"] if media else None
         caption = sent["caption"] if media else sent["text"]
@@ -131,9 +211,9 @@ class Bot:
                      reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
         try:
             if media:
-                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text)
+                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text, **({"caption_entities": bold_sections(text)} if bold_sections(text) else {}))
             else:
-                sent = self.api("sendMessage", chat_id=CHANNEL, text=text,
+                sent = self.api("sendMessage", chat_id=CHANNEL, text=text, entities=bold_sections(text),
                                 link_preview_options={"is_disabled": True})
         except RuntimeError:
             self.private("Delivery uncertain. Check the channel before requesting another draft.")
@@ -164,12 +244,20 @@ class Bot:
                 or (query or msg).get("from", {}).get("id") != self.owner):
             return
         if query:
+            action = query.get("data", "")
+            if action.startswith("revise:"):
+                return self.revise(msg, action, "Recheck every fact and correct any Khmer translation errors.")
             return self.approve(query)
         age = time.time() - msg.get("date", 0)
         if not 0 <= age <= COMMAND_TTL:
             if msg.get("text", "").split("@")[0].split(" ")[0].lower() == "/post":
                 self.private("សំណើនេះផុតកំណត់ហើយ។ សូមផ្ញើ /post ម្ដងទៀត។")
             return
+        original = msg.get("reply_to_message") or {}
+        if msg.get("text", "").startswith("/edit ") and self.source_url(original):
+            action = original["reply_markup"]["inline_keyboard"][1][0].get("callback_data", "")
+            if action.startswith("revise:"):
+                return self.revise(original, action, msg["text"][6:].strip())
         if msg.get("photo") and msg.get("reply_to_message"):
             return self.attach(msg)
         words = msg.get("text", "").lower().split()

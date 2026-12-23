@@ -16,7 +16,7 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
    This also processes pending commands. No sample channel post is sent.
 4. Send /status, /news or /tech (combined), or /cambodia (local tech only). Polls are scheduled every five
    minutes, but GitHub can delay or drop them. Private commands expire after six hours.
-   Public approval still expires 30 minutes after the draft was created.
+   Manual draft approval expires 30 minutes after the draft was created.
    If a command is delayed, run the workflow manually on main to poll now.
    If a draft is close to expiry, request another. Telegram's callback
    spinner can time out while the poll is pending. Check for the bot's receipt.
@@ -32,12 +32,12 @@ seconds after creating a draft, within the eight-minute job timeout. Each
 update is acknowledged separately before processing. A crash or timeout can lose commands. Resubmit missed requests
 after checking delivery. No credentials or messages are persisted to Git
 by the listener. The separate Private trending agent requests scans every five minutes
-using RADAR_BOT_TOKEN and starts a listener after sending private drafts. Existing public
+using RADAR_BOT_TOKEN and starts a listener after delivery. Existing public
 reports stay on their original schedules. To stop polling disable Private
 Telegram commands under Actions. Disable Private trending agent separately
-to stop private alerts.
+to stop automatic publishing.
 
-Only new approved drafts go to @agenttexh. Request a fresh /post after
+Scheduled stories publish to @agenttexh automatically after AI review. Request a fresh /post after
 the channel change. Buttons signed for @dailynewsagents cannot authorize
 a post to the new destination. Legacy public reports remain separate.
 
@@ -55,10 +55,22 @@ preview. Send the photo as an image, not as a file. A caption exceeding
 Telegram's limit stays text-only. Private alerts and news replies are delivered
 one story per message to keep photos paired with the right caption.
 
-## Review before publishing
+## Optional manual drafts
 
 Use /post for a fresh Khmer brief. Open អានអត្ថបទដើម in the private draft to
 read the publisher's article. Compare it with the headline, summary, optional
 key facts and photo. Only press អនុម័ត if the preview is correct. The source
 button is private. The public post retains the source name, publication date
 and hashtag footer. An old draft without a source button must be regenerated.
+
+## Correct a published story
+
+The private receipt includes the source, post link and a Khmer recheck button.
+Press it to request a fresh source comparison, or reply to that message with
+/edit followed by your instructions. Example: /edit Clarify who reported the outage.
+Up to 500 characters of the correction note go to the model. Do not include
+secrets. The bot rechecks the same article and edits the original post directly
+if the revised copy passes review. It leaves photos and message IDs unchanged.
+It needs the article to remain in the feed within the 36-hour review window.
+If the source disappears, no supported change is found or the revised caption
+is too long, the message stays unchanged. Use the newest receipt for later edits.

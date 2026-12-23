@@ -1,13 +1,11 @@
 # Khmer technology alerts and drafts
 
-One editor covers Cambodia and international technology. The scheduled window
-is three hours, with a 12-hour catch-up window after a delivery gap of at least three hours when no fresh candidates exist. Commands and previews use 24 hours. /news and /tech cover both
-regions. /cambodia filters for local technology. /post and /post cambodia
-are optional. The bot sends private review drafts automatically.
-If there are no fresh candidates before the first source-linked delivery
-of the Cambodia calendar day, the agent checks unseen articles from the
-last 24 hours. It still requires a publisher link, sufficient evidence
-and a successful review. A manual request does not reset this daily check.
+Scheduled scans automatically publish reviewed technology news up to three hours
+old to @agenttexh. No owner approval is required. A private copy with the source,
+channel permalink and correction button follows publication. Manual /post drafts
+remain private until approved. Older catch-up stories are eligible only for
+private delivery. To stop automatic publication disable Private trending agent
+in GitHub Actions. Leave Private Telegram commands enabled for corrections.
 
 The editor checks publication dates, feed domains and the existing Google News
 publisher allowlist. Google News is an index. Only the reported publisher is
@@ -16,8 +14,8 @@ in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
 Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
-For approval drafts only, the bot selects direct HTTPS publisher URLs.
-It includes up to 2,400 characters from the RSS entry or accessible paragraphs
+For public posts and approval drafts, the bot selects direct HTTPS publisher URLs.
+It includes up to 3,600 characters from the RSS entry or accessible paragraphs
 inside the article. The model receives public evidence, never bot credentials.
 A lead and each optional point require a matching source span. This checks
 the presence of evidence, not the accuracy of the translation. Index-only
@@ -26,7 +24,7 @@ check attribution, dates, numbers and photos before approving.
 
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
 RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.
-Source labels, dates and final hashtags come from code. No article URLs appear.
+Source labels, dates and final hashtags come from code. Article URLs are private.
 On main, changes to private_trends.py or scheduled_reviews.py trigger a no-send
 preview unless the deployment commit includes [verify-private]. That marker
 executes the scheduled private delivery path once, honoring history and cooldown.
@@ -38,11 +36,11 @@ GitHub can delay or drop runs. Draft batches are at least five minutes apart.
 A new shortlist is evaluated immediately on a scan. An unchanged rejected
 shortlist is cached for an hour by a hash. More frequent checks can increase
 OpenRouter usage. After a delivery a listener runs for about 150 seconds,
-serialized with the existing polling job. No publication occurs without approval.
+serialized with the existing polling job. Manual previews have no automatic publication.
 Adjust COOLDOWN and WINDOW in private_trends.py. No qualifying story means
 no message. Public digests have separate history and may overlap.
 
-Telegram must acknowledge delivery before history advances. If the history
+Confirmed sends and uncertain network outcomes are recorded to avoid blind retries. If the history
 push fails after acknowledgement, check the chat and workflow logs before
 retrying as duplicates are possible. The current snapshot retains seven days
 of IDs. Earlier commits remain in Git. The workflow serializes deliveries.
@@ -54,13 +52,14 @@ of IDs. Earlier commits remain in Git. The workflow serializes deliveries.
 
 Local preview uses OpenRouter if configured. No additional packages are required.
 
-## Scheduled review
+## Scheduled publication
 
-The scheduled job runs scheduled_reviews.py using the dedicated bot only.
-Each eligible story gets a separate private preview with a 30-minute approval
-button for @agenttexh. No /post command is needed. Review the source and
-photo before approving. An ignored draft expires without publishing. The
-command listener handles approvals and may be delayed by GitHub Actions.
-Conflicting model verdicts block delivery. If a later draft fails, earlier
-successful drafts are still recorded. The plain local --send option sends
-a private alert only and does not start the scheduled approval workflow.
+Only scheduled events pass --publish to scheduled_reviews.py. A manual dispatch
+with send enabled or a marked verification deployment still sends private
+drafts. Each public item requires affirmative review, a matching article and
+a supported Khmer lead. Optional points and impact require supporting spans.
+These checks cannot guarantee correct translation, image suitability or reuse
+rights. Review the private receipt and correct any errors promptly. Feed
+images or approved publisher poster URLs are used when available. A rejected
+photo or oversized caption falls back to a text post. A missing receipt
+after publication fails the job without replaying the channel send.
