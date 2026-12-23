@@ -38,3 +38,14 @@ of IDs. Earlier commits remain in Git. The workflow serializes deliveries.
     python private_trends.py
 
 Local preview uses OpenRouter if configured. No additional packages are required.
+
+## Scheduled review
+
+The scheduled job runs scheduled_reviews.py using the dedicated bot only.
+Each eligible story gets a separate private preview with a 30-minute approval
+button for @agenttexh. No /post command is needed. Review the source and
+photo before approving. An ignored draft expires without publishing. The
+command listener handles approvals and may be delayed by GitHub Actions.
+Conflicting model verdicts block delivery. If a later draft fails, earlier
+successful drafts are still recorded. The plain local --send option sends
+a private alert only and does not start the scheduled approval workflow.
