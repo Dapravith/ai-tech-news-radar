@@ -12,6 +12,11 @@ from news_radar import tagname
 IMAGE_HOSTS = {
     'BBC Technology': {'ichef.bbci.co.uk'},
     'The Guardian Technology': {'i.guim.co.uk'},
+    'TechCrunch': {'techcrunch.com'},
+    'Ars Technica': {'cdn.arstechnica.net', 'arstechnica.com'},
+    'The Verge': {'platform.theverge.com', 'cdn.vox-cdn.com'},
+    'Khmer Times': {'www.khmertimeskh.com', 'khmertimeskh.com'},
+    'WIRED': {'media.wired.com'},
     'GitHub Blog': {'github.blog', 'user-images.githubusercontent.com'},
 }
 
