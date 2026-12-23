@@ -16,7 +16,7 @@ It sees only public metadata and excerpts. Neither pass reads full articles or
 independently verifies facts. Review the named source before approving a draft.
 
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
-RADAR_MODEL defaults to openai/gpt-4o-mini. Review failure stops delivery.
+RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.
 Source labels, dates and final hashtags come from code. No article URLs appear.
 On main, changes to private_trends.py trigger a no-send preview with the model.
 PR and manual no-send previews count candidates without secrets. Use the send
