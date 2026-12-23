@@ -54,3 +54,11 @@ or have permission to use. The original button closes. Approve only the new
 preview. Send the photo as an image, not as a file. A caption exceeding
 Telegram's limit stays text-only. Private alerts and news replies are delivered
 one story per message to keep photos paired with the right caption.
+
+## Review before publishing
+
+Use /post for a fresh Khmer brief. Open អានអត្ថបទដើម in the private draft to
+read the publisher's article. Compare it with the headline, summary, optional
+key facts and photo. Only press អនុម័ត if the preview is correct. The source
+button is private. The public post retains the source name, publication date
+and hashtag footer. An old draft without a source button must be regenerated.
