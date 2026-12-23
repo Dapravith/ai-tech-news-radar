@@ -20,7 +20,8 @@ from news_media import entry_photo, private_photo, telegram
 from trending_radar import FEEDS, load_state, select_stories, utc_now
 
 WINDOW = timedelta(hours=3)
-COOLDOWN = timedelta(hours=1)
+COOLDOWN = timedelta(minutes=5)
+CATCH_UP = timedelta(hours=12)
 LOCAL = 'Cambodia'
 GLOBAL = 'Technology'
 QUERY = 'Cambodia (technology OR digital OR cybersecurity OR fintech OR telecom OR AI) when:1d'
@@ -28,8 +29,16 @@ SOURCES = FEEDS[GLOBAL] + FEEDS[LOCAL] + [
     ('Google News Cambodia Tech', 'https://news.google.com/rss/search?q=' +
      quote_plus(QUERY) + '&hl=en-US&gl=US&ceid=US:en'),
     ('The Guardian Technology', 'https://www.theguardian.com/technology/rss'),
+    ('TechCrunch', 'https://techcrunch.com/feed/'),
+    ('Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'),
+    ('The Verge', 'https://www.theverge.com/rss/index.xml'),
+    ('WIRED', 'https://www.wired.com/feed/rss'),
+    ('Khmer Times', 'https://www.khmertimeskh.com/feed/'),
 ]
-HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog',),
+HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog', 'blog.github.com'),
+         'TechCrunch': ('techcrunch.com',), 'Ars Technica': ('arstechnica.com',),
+         'The Verge': ('theverge.com',), 'WIRED': ('wired.com',),
+         'Khmer Times': ('khmertimeskh.com',),
          'The Guardian Technology': ('theguardian.com',)}
 KH = re.compile(r'\b(?:cambodia\w*|khmer|phnom penh|bakong|khqr)\b|កម្ពុជា|ខ្មែរ|ភ្នំពេញ', re.I)
 TECH = re.compile(
@@ -66,7 +75,7 @@ def collect():
             logging.warning('%s unavailable (%s)', name, type(exc).__name__)
             return []
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=11) as pool:
         batches = list(pool.map(read, SOURCES))
     count = sum(bool(batch) for batch in batches)
     logging.info('%d/%d feeds returned entries', count, len(SOURCES))
@@ -289,16 +298,36 @@ def run(path, send=False, *, review=None):
             raise ValueError("Set a bot token and positive private TELEGRAM_CHAT_ID")
         last = parse_datetime(seen.get("last", ""))
         if last and now - last < COOLDOWN:
-            logging.info("Hourly alert limit reached")
+            logging.info('Previous delivery within five minutes')
             return
 
     articles, _ = collect()
-    rows = shortlist(articles, seen, now, WINDOW if send else timedelta(days=1))
+    window = WINDOW if send else timedelta(days=1)
+    rows = shortlist(articles, seen, now, window)
+    # Recent candidates always win. Recover only if an extended gap left no
+    # fresh candidates, and never relabel an old item as breaking news.
+    if review and send and not rows and (not last or now - last >= WINDOW):
+        rows = shortlist(articles, seen, now, CATCH_UP)
+        logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
+    if send and review and not rows:
+        logging.info("No new eligible technology items in %d feed entries", len(articles))
+        return
+    if send and review:
+        # Do not repeatedly pay for the same unchanged, rejected shortlist.
+        batch = 'batch:' + hashlib.sha256(json.dumps(sorted(
+            (r['id'], r['title'], r['summary']) for r in rows)).encode()).hexdigest()
+        rejected = parse_datetime(seen.get(batch, ''))
+        if rejected and now - rejected < timedelta(hours=1):
+            logging.info("Unchanged reviewed shortlist, awaiting new items")
+            return
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
     selected = edit(rows)
     if not selected:
+        if send and review:
+            seen[batch] = now.isoformat()
+            save_state(path, seen, now)
         logging.info('No qualifying reviewed stories')
         return
     report = '\n\n'.join(row['text'] for row in selected)
@@ -314,6 +343,9 @@ def run(path, send=False, *, review=None):
         elif not private_photo(api, chat, row.get("photo"), row["text"]):
             send_telegram(escape(row["text"]), token, chat)
         remember(path, seen, row)
+        if review:
+            age = int((now - row["published"]).total_seconds() / 60)
+            logging.info("Private approval draft confirmed, article age %d minutes", age)
     logging.info("Telegram accepted %d stories", len(selected))
 
 
@@ -322,6 +354,10 @@ def remember(path, seen, row):
     stamp = utc_now()
     seen["last"] = stamp.isoformat()
     seen[row["id"]] = seen[headline(row)] = seen["last"]
+    save_state(path, seen, stamp)
+
+
+def save_state(path, seen, stamp):
     recent = {k: v for k, v in seen.items() if parse_datetime(v) >= stamp - timedelta(days=7)}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
