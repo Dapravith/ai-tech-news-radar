@@ -1,5 +1,4 @@
 import io
-import json
 import os
 import tempfile
 import unittest
@@ -8,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import private_trends as agent
+import radar_bot
 
 
 class PrivateAgentTests(unittest.TestCase):
@@ -17,26 +17,38 @@ class PrivateAgentTests(unittest.TestCase):
         self.path = Path(folder.name) / "seen.json"
         self.enterContext(patch.dict(os.environ, dict(TELEGRAM_BOT_TOKEN="test",
                                                      TELEGRAM_CHAT_ID="123",
-                                                     OPENROUTER_API_KEY="")))
+                                                     OPENROUTER_API_KEY="test")))
         self.now = datetime(2026, 12, 22, 6, tzinfo=timezone.utc)
         self.clock = self.enterContext(patch.object(agent, "utc_now", return_value=self.now))
-        self.row = dict(title="Government announces <policy> & agreement", category="World",
-                        source="BBC World", url="https://example.org/story", summary="RSS excerpt",
+        self.row = dict(title="AI software launches", category="World",
+                        source="BBC Technology", url="https://www.bbc.com/story", summary="RSS excerpt",
                         published=self.now)
         self.feed = self.enterContext(patch.object(agent, "collect", return_value=([self.row], False)))
         self.send = self.enterContext(patch.object(agent, "send_telegram"))
 
+        self.item = dict(title="ក្រុមហ៊ុនដាក់ឱ្យប្រើកម្មវិធីបញ្ញាសិប្បនិម្មិតថ្មី",
+                         lead="", points=[], impact="", approved=True)
+
+        def reply(prompt, data):
+            return [dict(self.item, id=d.get("evidence", d)["id"]) for d in data]
+        self.model = self.enterContext(patch.object(agent, "model", side_effect=reply))
+
     def test_preview(self):
         with patch("sys.stdout", new_callable=io.StringIO) as output:
             agent.run(self.path)
-            self.assertIn("&lt;policy&gt; &amp;", output.getvalue())
+            text = output.getvalue().strip()
+            self.assertIn("📰 ប្រភព៖ BBC Technology", text)
+            self.assertIn("២២ ធ្នូ ២០២៦", text)
+            self.assertEqual(text.splitlines()[-1], "#បច្ចេកវិទ្យា #TechNews #GlobalTech #AI")
+            self.assertNotIn("http", text)
+            self.assertEqual(self.model.call_count, 2)
         self.send.assert_not_called()
         self.assertFalse(self.path.exists())
 
     def test_private_once(self):
         agent.run(self.path, True)
         self.assertEqual(self.send.call_args.args[2], "123")
-        self.assertNotIn("example.org", self.path.read_text())
+        self.assertNotIn("www.bbc.com", self.path.read_text())
         agent.run(self.path, True)
         self.feed.assert_called_once()
         self.clock.return_value += timedelta(hours=1)
@@ -66,22 +78,62 @@ class PrivateAgentTests(unittest.TestCase):
         agent.run(self.path, True)
         self.send.assert_not_called()
 
-    def test_ai_choices(self):
-        os.environ["OPENROUTER_API_KEY"] = "test"
-        rows = [dict(self.row, id="abc", rank=50)]
-        for ids, expected in [([], []), (["abc", "abc"], rows), (["unknown"], [])]:
-            content = json.dumps(dict(items=[dict(id=i) for i in ids]))
-            response = dict(choices=[dict(message=dict(content=content))])
-            with patch.object(agent, "urlopen", return_value=io.StringIO(json.dumps(response))):
-                self.assertEqual(agent.edit(rows), expected)
-
     def test_ai_outage(self):
-        os.environ["OPENROUTER_API_KEY"] = "test"
-        with patch.object(agent, "urlopen", side_effect=TimeoutError):
+        self.model.side_effect = TimeoutError
+        with self.assertRaises(RuntimeError):
             agent.run(self.path, True)
-        self.send.assert_called_once()
+        self.send.assert_not_called()
+        self.assertFalse(self.path.exists())
 
-    def test_fallback_diversity(self):
-        rows = [dict(self.row, rank=65, id=i) for i in range(4)]
-        rows[-1]["category"] = "Science"
-        self.assertEqual([row["id"] for row in agent.edit(rows)], [0, 3, 1])
+    def test_refusal(self):
+        self.item.update(approved=False)
+        agent.run(self.path, True)
+        self.send.assert_not_called()
+
+    def test_unknown_id(self):
+        self.model.side_effect = [[dict(self.item, id="other")]]
+        agent.run(self.path, True)
+        self.send.assert_not_called()
+
+    def test_content_limits(self):
+        for lead in ["English", "ព័ត៌មាន ៩៩%", "មើល https://abc.org", "ព័ត៌មាន www.abc.com",
+                     "ព័ត៌មាន abc.com", "ព័ត៌មាន @bot", "ព័ត៌មាន #Ad", "ព័ត៌មាន <b>"]:
+            self.item.update(lead=lead)
+            agent.run(self.path, True)
+        self.send.assert_not_called()
+
+    def test_source_and_scope(self):
+        for fields in [dict(title='Football results in Cambodia'), dict(url='https://bbc.com.bad/a'),
+                       dict(source='Unknown'), dict(source='Google News Technology',
+                       publisher='Spam',url='https://news.google.com/a')]:
+            self.feed.return_value = ([dict(self.row, **fields)], False)
+            agent.run(self.path, True)
+        self.model.assert_not_called()
+        self.send.assert_not_called()
+
+    def test_local(self):
+        self.row.update(source="Google News Cambodia", publisher="Khmer Times",
+                        title="Cambodia launches new AI software", url="https://news.google.com/rss/article")
+        self.item.update(lead="ព័ត៌មានបន្ថែម។")
+        agent.run(self.path, True)
+        self.send.assert_not_called()
+        self.item.update(lead="")
+        agent.run(self.path, True)
+        text = self.send.call_args.args[0]
+        self.assertIn("#CambodiaTech", text)
+        self.assertIn("Khmer Times", text)
+        self.assertNotIn("Google News", text)
+
+    def test_command(self):
+        with patch.object(radar_bot, "collect", self.feed), patch.object(radar_bot, "utc_now", self.clock):
+            self.assertIsNone(radar_bot.report('cambodia', True))
+            self.assertIn(self.item['title'], radar_bot.report('tech', True))
+
+    def test_original_date(self):
+        raw = b'<rss><item><title>AI news</title><link>https://www.bbc.com/a</link><updated>2026-12-23T11:00:00Z</updated></item></rss>'
+        self.assertEqual(agent.dated_feed(raw, "BBC Technology"), [])
+        raw = raw.replace(b'</item>', b'<published>2026-12-21T20:00:00Z</published></item>')
+        row = agent.dated_feed(raw, 'BBC Technology')[0]
+        self.assertEqual(row['published'].day, 21)
+        self.assertIn('២២ ធ្នូ ២០២៦', agent.render(dict(row, category=agent.GLOBAL), self.item))
+
