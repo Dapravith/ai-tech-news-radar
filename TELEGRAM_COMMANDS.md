@@ -7,7 +7,7 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
 2. In Settings → Secrets and variables → Actions set RADAR_BOT_TOKEN and
    TELEGRAM_CHAT_ID (positive numeric owner ID). Leave TELEGRAM_BOT_TOKEN
    unchanged for legacy reports. Set OPENROUTER_API_KEY for Khmer writing and review.
-   The optional RADAR_MODEL variable defaults to openai/gpt-4o-mini.
+   The optional RADAR_MODEL variable defaults to openai/gpt-4.1-mini.
    Public titles and short feed excerpts go to OpenRouter. Charges may apply.
    Missing keys or review failures suppress news. See PRIVATE_TRENDS.md.
 3. Give the dedicated bot Post Messages in @dailynewsagents for publishing.
