@@ -125,7 +125,7 @@ class PrivateAgentTests(unittest.TestCase):
     def test_command(self):
         with patch.object(radar_bot, "collect", self.feed), patch.object(radar_bot, "utc_now", self.clock):
             self.assertIsNone(radar_bot.report('cambodia', True))
-            self.assertIn(self.item['title'], radar_bot.report('tech', True))
+            self.assertIn(self.item['title'], radar_bot.report('tech', True)['text'])
 
     def test_original_date(self):
         raw = b'<rss><item><title>AI news</title><link>https://www.bbc.com/a</link><updated>2026-12-23T11:00:00Z</updated></item></rss>'
@@ -162,3 +162,105 @@ class PrivateAgentTests(unittest.TestCase):
             self.assertIn(title, agent.render(row, self.item))
             row.update(source="GitHub Blog")
             self.assertNotIn(title, agent.render(row, self.item) or "")
+
+
+class ScheduledDraftTests(unittest.TestCase):
+    def setUp(self):
+        import scheduled_reviews
+        self.deliver = scheduled_reviews.deliver
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'seen.json'
+        self.enterContext(patch.dict(os.environ, RADAR_BOT_TOKEN='dedicated', TELEGRAM_CHAT_ID='123',
+                                    TELEGRAM_BOT_TOKEN='legacy'))
+        self.row = dict(title='AI software launches', source='BBC Technology',
+                        url='https://www.bbc.com/a', published=agent.utc_now(),
+                        summary='', photo='https://ichef.bbci.co.uk/a.jpg')
+        self.enterContext(patch.object(agent, 'collect', return_value=([self.row], False)))
+        self.verdict = dict(id='S1', title='កម្មវិធីបញ្ញាសិប្បនិម្មិតថ្មី',
+                            lead='', impact='', points=[], approved=True)
+        self.model = self.enterContext(patch.object(agent, 'model', return_value=[self.verdict]))
+        self.api = self.enterContext(patch.object(radar_bot, 'telegram', side_effect=self.reply))
+
+    def reply(self, token, method, **kw):
+        self.assertEqual(token, 'dedicated')
+        if method == 'getMe':
+            return {'id': 45}
+        self.assertEqual(kw['chat_id'], 123)
+        if method == 'sendPhoto':
+            return dict(message_id=10, caption=kw['caption'],
+                        photo=[dict(file_id='abc', file_unique_id='photo')])
+        if method == 'editMessageReplyMarkup':
+            return True
+        raise AssertionError(method)
+
+    def test_scheduled_review_requires_owner(self):
+        self.deliver(self.path)
+        self.assertEqual([c.args[0] for c in self.model.call_args_list], [agent.WRITE, agent.REVIEW])
+        self.assertEqual([c.args[1] for c in self.api.call_args_list],
+                         ['getMe','sendPhoto','editMessageReplyMarkup'])
+        button = self.api.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]
+        self.assertIn('@agenttexh', button['text'])
+        self.assertTrue(button['callback_data'].startswith('publish:'))
+        self.assertTrue(self.path.exists())
+        self.deliver(self.path)
+        self.assertEqual(self.model.call_count, 2)
+
+    def test_negative_or_conflicting_review_sends_nothing(self):
+        rejected = dict(self.verdict, approved=False)
+        for verdicts in ([rejected], [rejected, self.verdict], [dict(self.verdict, approved='true')]):
+            self.path.unlink(missing_ok=True)
+            self.model.side_effect = [[self.verdict], verdicts]
+            self.deliver(self.path)
+        self.assertTrue(all(c.args[1]=='getMe' for c in self.api.call_args_list))
+        self.assertNotIn('last', agent.load_state(self.path))
+
+    def test_no_token_fallback(self):
+        for token in ('', 'legacy'):
+            os.environ['RADAR_BOT_TOKEN'] = token
+            with self.assertRaises(ValueError):
+                self.deliver(self.path)
+        self.api.assert_not_called()
+
+    def test_partial_batch_remembers_only_delivered_draft(self):
+        rows = [dict(self.row, id=str(i), text='ព័ត៌មាន', title=f'AI {i}') for i in range(2)]
+        with patch.object(agent, 'edit', return_value=rows), patch.object(
+                radar_bot.Bot, 'review', side_effect=[None, RuntimeError('failed')]):
+            with self.assertRaises(RuntimeError):
+                self.deliver(self.path)
+        history = agent.load_state(self.path)
+        self.assertIn('0', history)
+        self.assertNotIn('1', history)
+
+    def test_fresh_delivery_after_five_minutes(self):
+        now = self.row['published']
+        with patch.object(agent, 'utc_now', return_value=now) as clock:
+            self.assertEqual(self.deliver(self.path), 1)
+            clock.return_value += timedelta(minutes=5)
+            self.row.update(url='https://www.bbc.com/b',title='New AI chip announced',
+                            published=clock.return_value)
+            self.assertEqual(self.deliver(self.path), 1)
+            clock.return_value += timedelta(minutes=5)
+            self.assertEqual(self.deliver(self.path), 0)
+
+    def test_gap_and_stale_boundary(self):
+        self.row['published'] -= timedelta(hours=13)
+        self.assertEqual(self.deliver(self.path), 0)
+        self.row['published'] += timedelta(hours=3)
+        self.assertEqual(self.deliver(self.path), 1)
+
+    def test_recent_before_catchup(self):
+        older = dict(self.row, title='Another AI software update',url='https://www.bbc.com/b',
+                     published=self.row['published']-timedelta(hours=6))
+        with patch.object(agent, 'collect', return_value=([older,self.row],False)):
+            self.deliver(self.path)
+        self.assertEqual(len(self.model.call_args_list[0].args[1]),1)
+
+    def test_rejected_shortlist_cache(self):
+        self.model.return_value = []
+        self.deliver(self.path)
+        self.deliver(self.path)
+        self.assertEqual(self.model.call_count, 1)
+        self.row.update(title='New AI chip announced')
+        self.deliver(self.path)
+        self.assertEqual(self.model.call_count, 2)

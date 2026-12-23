@@ -12,7 +12,8 @@ class TestBot(unittest.TestCase):
         self.ready = True
         self.updates = []
         self.enterContext(patch.object(r, 'telegram', side_effect=self.api))
-        self.report = self.enterContext(patch.object(r, 'report', return_value="សួស្តី & news"))
+        self.story = {"text":"សួស្តី & news"}
+        self.report = self.enterContext(patch.object(r, 'report', side_effect=lambda topic, draft: self.story if draft else [self.story]))
         self.bot = r.Bot('test', '123')
         self.msg = {'chat': dict(id=123, type='private'), 'from': dict(id=123),
                     'text': '/post tech', 'date': int(time.time()), 'message_id': 7}
@@ -25,10 +26,13 @@ class TestBot(unittest.TestCase):
             return self.updates
         if method == 'getChatMember':
             return dict(status='administrator', can_post_messages=self.ready)
-        if method == 'editMessageText':
+        if method in ('editMessageText', 'editMessageCaption'):
             if self.closed:
                 raise RuntimeError('unchanged message')
             self.closed = True
+        if method == 'sendPhoto':
+            return dict(message_id=9, caption=kw['caption'],
+                        photo=[dict(file_id='telegram-file', file_unique_id='image-A')])
         if method == 'sendMessage':
             return dict(message_id=8, text=kw['text'])
         return {}
@@ -42,14 +46,14 @@ class TestBot(unittest.TestCase):
         button = self.calls[-1][1]['reply_markup']['inline_keyboard'][0][0]
         return {'from': dict(id=123), 'data': button['callback_data'],
                 'message': {**self.msg, 'from': dict(id=45), 'message_id': 8,
-                            'text': self.report.return_value}}
+                            'text': self.story["text"]}}
 
     def test_exact_and_single_use(self):
         q = self.draft()
         self.bot.handle(dict(callback_query=q))
         with self.assertRaises(RuntimeError):
             self.bot.handle(dict(callback_query=q))
-        self.assertEqual(self.posts(), [self.report.return_value])
+        self.assertEqual(self.posts(), [self.story["text"]])
         self.report.assert_called_once_with('tech', True)
 
     def test_refuse_untrusted_or_expired(self):

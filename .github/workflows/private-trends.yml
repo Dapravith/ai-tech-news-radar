@@ -3,18 +3,21 @@ name: Private trending agent
 on:
   push:
     branches: [main]
-    paths: ['private_trends.py']
+    paths: ['private_trends.py', 'scheduled_reviews.py']
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '2-57/5 * * * *'
   workflow_dispatch:
     inputs:
       send:
-        description: Deliver eligible alerts to my private chat
+        description: Send reviewed drafts to my private chat for approval
         type: boolean
         default: false
   pull_request:
     paths:
       - private_trends.py
+      - scheduled_reviews.py
+      - news_media.py
+      - radar_bot.py
       - tests/test_private_trends.py
       - .github/workflows/private-trends.yml
 
@@ -23,7 +26,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
+    if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -40,10 +43,12 @@ jobs:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
 
   deliver:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
     runs-on: ubuntu-latest
     timeout-minutes: 6
     concurrency: private-trending-agent
+    outputs:
+      drafts: ${{ steps.drafts.outputs.drafts }}
     permissions:
       contents: write
     env:
@@ -64,14 +69,17 @@ jobs:
             git show FETCH_HEAD:seen.json > "$STATE"
             echo "PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-      - name: Scan and deliver privately
+      - name: Review stories and send private approval drafts
+        id: drafts
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: python private_trends.py --send --state "$STATE"
-      - name: Persist acknowledged deliveries only
+        run: python scheduled_reviews.py --state "$STATE"
+      - name: Persist delivery hashes and rejected shortlist fingerprints
+        if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
         run: |
           set -euo pipefail
           [[ -f "$STATE" ]] || exit 0
@@ -86,3 +94,27 @@ jobs:
           git config user.email 'ai-tech-radar[bot]@users.noreply.github.com'
           commit=$(git commit-tree "$tree" "${parents[@]}" -m 'Remember private alerts [skip ci]')
           git push origin "$commit:refs/heads/$BRANCH"
+
+  listen:
+    needs: deliver
+    if: needs.deliver.outputs.drafts == '1' || needs.deliver.outputs.drafts == '2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: radar-commands-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Listen for the owner's approval after delivery
+        env:
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+        run: python radar_bot.py

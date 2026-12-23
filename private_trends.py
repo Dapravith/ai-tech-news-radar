@@ -16,10 +16,12 @@ from urllib.request import Request, urlopen
 
 from news_radar import (TZ_KH, child_text, get_link, normalize_url, parse_ai_response,
                         parse_datetime, parse_feed, send_telegram, tagname)
+from news_media import entry_photo, private_photo, telegram
 from trending_radar import FEEDS, load_state, select_stories, utc_now
 
 WINDOW = timedelta(hours=3)
-COOLDOWN = timedelta(hours=1)
+COOLDOWN = timedelta(minutes=5)
+CATCH_UP = timedelta(hours=12)
 LOCAL = 'Cambodia'
 GLOBAL = 'Technology'
 QUERY = 'Cambodia (technology OR digital OR cybersecurity OR fintech OR telecom OR AI) when:1d'
@@ -27,8 +29,16 @@ SOURCES = FEEDS[GLOBAL] + FEEDS[LOCAL] + [
     ('Google News Cambodia Tech', 'https://news.google.com/rss/search?q=' +
      quote_plus(QUERY) + '&hl=en-US&gl=US&ceid=US:en'),
     ('The Guardian Technology', 'https://www.theguardian.com/technology/rss'),
+    ('TechCrunch', 'https://techcrunch.com/feed/'),
+    ('Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'),
+    ('The Verge', 'https://www.theverge.com/rss/index.xml'),
+    ('WIRED', 'https://www.wired.com/feed/rss'),
+    ('Khmer Times', 'https://www.khmertimeskh.com/feed/'),
 ]
-HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog',),
+HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog', 'blog.github.com'),
+         'TechCrunch': ('techcrunch.com',), 'Ars Technica': ('arstechnica.com',),
+         'The Verge': ('theverge.com',), 'WIRED': ('wired.com',),
+         'Khmer Times': ('khmertimeskh.com',),
          'The Guardian Technology': ('theguardian.com',)}
 KH = re.compile(r'\b(?:cambodia\w*|khmer|phnom penh|bakong|khqr)\b|កម្ពុជា|ខ្មែរ|ភ្នំពេញ', re.I)
 TECH = re.compile(
@@ -45,11 +55,13 @@ BLOCK = re.compile(r'[#@<>/\\]|www\.|https?[:：]|\w[.。][a-z]{2,}\b|[\u202a-\u
 
 def dated_feed(raw, source):
     # Ignore last-modified timestamps. Use the original feed publication field only.
-    dates = {}
+    dates, photos = {}, {}
     for node in ET.fromstring(raw).iter():
         if tagname(node) in ('item', 'entry'):
-            dates[normalize_url(get_link(node))] = parse_datetime(child_text(node, {'pubdate', 'published'}))
-    return [dict(row, published=dates[row['url']]) for row in parse_feed(raw, source)
+            link = normalize_url(get_link(node))
+            photos[link] = entry_photo(node, source)
+            dates[link] = parse_datetime(child_text(node, {'pubdate', 'published'}))
+    return [dict(row, published=dates[row['url']], photo=photos[row['url']]) for row in parse_feed(raw, source)
             if dates.get(row['url'])]
 
 
@@ -63,7 +75,7 @@ def collect():
             logging.warning('%s unavailable (%s)', name, type(exc).__name__)
             return []
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=11) as pool:
         batches = list(pool.map(read, SOURCES))
     count = sum(bool(batch) for batch in batches)
     logging.info('%d/%d feeds returned entries', count, len(SOURCES))
@@ -251,7 +263,13 @@ def edit(rows):
         if not drafts:
             return []
         checked = model(REVIEW, [dict(evidence=evidence[i], draft=d) for i,d in drafts.items()])
-        approved = {d['id']:d for d in checked if d.get('approved') is True and d['id'] in drafts}
+        # A repeated or contradictory verdict is ambiguous. Require exactly
+        # one explicit affirmative review for each candidate we deliver.
+        approved = {}
+        for label in drafts:
+            verdicts = [d for d in checked if isinstance(d, dict) and d.get('id') == label]
+            if len(verdicts) == 1 and verdicts[0].get('approved') is True:
+                approved[label] = verdicts[0]
         output = []
         for label, row in by_label.items():
             if label in approved:
@@ -268,7 +286,7 @@ def edit(rows):
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)
         raise RuntimeError('Khmer review failed') from None
 
-def run(path, send=False):
+def run(path, send=False, *, review=None):
     now = utc_now()
     seen = load_state(path)
     if any(parse_datetime(value) is None for value in seen.values()):
@@ -276,37 +294,75 @@ def run(path, send=False):
     if send:
         token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
         chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-        if not token or not re.fullmatch("[1-9][0-9]*", chat):
+        if (review is None and not token) or not re.fullmatch("[1-9][0-9]*", chat):
             raise ValueError("Set a bot token and positive private TELEGRAM_CHAT_ID")
         last = parse_datetime(seen.get("last", ""))
         if last and now - last < COOLDOWN:
-            logging.info("Hourly alert limit reached")
+            logging.info('Previous delivery within five minutes')
             return
 
     articles, _ = collect()
-    rows = shortlist(articles, seen, now, WINDOW if send else timedelta(days=1))
+    window = WINDOW if send else timedelta(days=1)
+    rows = shortlist(articles, seen, now, window)
+    # Recent candidates always win. Recover only if an extended gap left no
+    # fresh candidates, and never relabel an old item as breaking news.
+    if review and send and not rows and (not last or now - last >= WINDOW):
+        rows = shortlist(articles, seen, now, CATCH_UP)
+        logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
+    if send and review and not rows:
+        logging.info("No new eligible technology items in %d feed entries", len(articles))
+        return
+    if send and review:
+        # Do not repeatedly pay for the same unchanged, rejected shortlist.
+        batch = 'batch:' + hashlib.sha256(json.dumps(sorted(
+            (r['id'], r['title'], r['summary']) for r in rows)).encode()).hexdigest()
+        rejected = parse_datetime(seen.get(batch, ''))
+        if rejected and now - rejected < timedelta(hours=1):
+            logging.info("Unchanged reviewed shortlist, awaiting new items")
+            return
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
     selected = edit(rows)
     if not selected:
+        if send and review:
+            seen[batch] = now.isoformat()
+            save_state(path, seen, now)
         logging.info('No qualifying reviewed stories')
         return
     report = '\n\n'.join(row['text'] for row in selected)
     if not send:
         print(report)
         return
-    send_telegram(escape(report), token, chat)
+    def api(method, **args):
+        return telegram(token, method, **args)
+
+    for row in selected:
+        if review is not None:
+            review(row["text"], row.get("photo"))
+        elif not private_photo(api, chat, row.get("photo"), row["text"]):
+            send_telegram(escape(row["text"]), token, chat)
+        remember(path, seen, row)
+        if review:
+            age = int((now - row["published"]).total_seconds() / 60)
+            logging.info("Private approval draft confirmed, article age %d minutes", age)
+    logging.info("Telegram accepted %d stories", len(selected))
+
+
+def remember(path, seen, row):
+    # Persist only after the private message and its approval button succeed.
     stamp = utc_now()
     seen["last"] = stamp.isoformat()
-    for row in selected:
-        seen[row["id"]] = seen[headline(row)] = seen["last"]
+    seen[row["id"]] = seen[headline(row)] = seen["last"]
+    save_state(path, seen, stamp)
+
+
+def save_state(path, seen, stamp):
     recent = {k: v for k, v in seen.items() if parse_datetime(v) >= stamp - timedelta(days=7)}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(recent, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(path)
-    logging.info("Telegram accepted %d stories", len(selected))
 
 
 if __name__ == "__main__":
