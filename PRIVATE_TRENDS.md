@@ -1,7 +1,7 @@
 # Khmer technology alerts and drafts
 
 One editor covers Cambodia and international technology. The scheduled window
-is three hours. Commands and previews use 24 hours. /news and /tech cover both
+is three hours, with a 12-hour catch-up window after a delivery gap of at least three hours when no fresh candidates exist. Commands and previews use 24 hours. /news and /tech cover both
 regions. /cambodia filters for local technology. /post and /post cambodia
 offer one private draft. Request a new draft after this format change.
 
@@ -18,12 +18,18 @@ independently verifies facts. Review the named source before approving a draft.
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
 RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.
 Source labels, dates and final hashtags come from code. No article URLs appear.
-On main, changes to private_trends.py trigger a no-send preview with the model.
+On main, changes to private_trends.py or scheduled_reviews.py trigger a no-send
+preview unless the deployment commit includes [verify-private]. That marker
+executes the scheduled private delivery path once, honoring history and cooldown.
 PR and manual no-send previews count candidates without secrets. Use the send
 option on main for a real private run. Keep history branch writes enabled.
 
-The schedule requests scans at minutes 07, 22, 37 and 52 every hour.
-GitHub may delay runs. After delivery, runs skip fetching for one hour.
+The schedule requests scans every five minutes starting at minute 02.
+GitHub can delay or drop runs. Draft batches are at least five minutes apart.
+A new shortlist is evaluated immediately on a scan. An unchanged rejected
+shortlist is cached for an hour by a hash. More frequent checks can increase
+OpenRouter usage. After a delivery a listener runs for about 150 seconds,
+serialized with the existing polling job. No publication occurs without approval.
 Adjust COOLDOWN and WINDOW in private_trends.py. No qualifying story means
 no message. Public digests have separate history and may overlap.
 
