@@ -69,7 +69,7 @@ jobs:
             git show FETCH_HEAD:seen.json > "$STATE"
             echo "PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
-      - name: Review stories and send private approval drafts
+      - name: Publish reviewed schedules or send a private manual draft
         id: drafts
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
@@ -77,7 +77,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: python scheduled_reviews.py --state "$STATE"
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            python scheduled_reviews.py --state "$STATE" --publish
+          else
+            python scheduled_reviews.py --state "$STATE"
+          fi
       - name: Persist delivery hashes and rejected shortlist fingerprints
         if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
         run: |
@@ -110,7 +115,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Listen for the owner's approval after delivery
+      - name: Listen for owner corrections after delivery
         env:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
