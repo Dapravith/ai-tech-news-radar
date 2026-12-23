@@ -132,11 +132,13 @@ new product can qualify. A single clear headline supports a headline translation
 Do not require a full article or evidence of popularity. Rank only within the supplied set. Local means the
 event concerns Cambodia directly. Technology means international. Copy the short id like S1 exactly. Use ONLY that item's title and excerpt.
 Write prose in Khmer script (ភាសាខ្មែរ). Keep id and JSON keys unchanged. Use under 200 characters per field. Use a specific headline and a factual lead.
-Add up to two distinct key points and a short practical implication only when explicit
-in the evidence. For headline-only sources write just a faithful Khmer headline.
+For these short snippets leave points and impact empty. Never infer consequences.
+For a lead copy its exact supporting English phrase from summary into lead_quote.
+Do not translate allegations about who was deceived or harmed into different roles.
+For legal claims only translate the headline and leave all other fields empty. For headline-only sources write just a faithful Khmer headline.
 Preserve names, attribution, uncertainty, units and numbers. Avoid invented facts,
 hype, literal translations, repeated points, URLs, markup, hashtags and dates of your own.
-Return {"items":[{"id":"given id","title":"...","lead":"","points":[],"impact":""}]}.
+Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"","points":[],"impact":""}]}.
 Use an empty items list when no story qualifies."""
 REVIEW = """Act as a strict native Khmer copy editor and factual reviewer. Compare each
 draft with its own evidence. Check spelling, word choice, natural phrasing, syntax,
@@ -144,11 +146,11 @@ proper names, attribution, uncertainty, numbers and units. Reject unsupported cl
 duplicate stories, non-technology items, wrong geography or unimportant developments.
 Technology means international, Cambodia means local. Copy each short id such as S1 exactly.
 Repair language errors and remove unsupported details. Retain a concise verified headline
-even if the lead must be removed. Use a natural news style, for example
-"ក្រុមហ៊ុនបានបញ្ជាក់ថា សេវាកម្មរបស់ខ្លួនបានដំណើរការឡើងវិញហើយ។"
-Never copy example content into unrelated stories. Remove repetition. Do not add facts, links, markup or tags.
+even if the lead must be removed. Check who acted and who was affected. For legal
+allegations translate only the headline. Keep lead_quote verbatim from the summary.
+For these short snippets leave points and impact empty. No implications or advice. Remove repetition. Do not add facts, links, markup or tags.
 Use Cambodian Khmer script (ភាសាខ្មែរ) for prose only. Only return fully checked items in this exact shape
-{"items":[{"id":"given id","approved":true,"title":"...","lead":"","points":[],"impact":""}]}.
+{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"","points":[],"impact":""}]}.
 For title-only evidence return only a translated title and leave other fields empty."""
 
 
@@ -161,10 +163,15 @@ def render(row, item):
     if not isinstance(points, list) or len(points) > 2 or not title:
         logging.info('Invalid field structure')
         return None
-    parts = [title, lead, *points, impact]
-    if not row['summary'] and (lead or points or impact):
-        logging.info('Unexpected text for headline-only evidence')
-        return None
+    # RSS excerpts are too short for speculative impact sections. Only include
+    # details with an exact extract from the source, never a generated rationale.
+    quote = item.get('lead_quote', '')
+    legal = re.search(r'\b(?:sues?|sued|lawsuits?|allegations?|accus\w*|charges?)\b',
+                      row['title']+' '+row['summary'], re.I)
+    if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in row['summary']:
+        lead = ''
+    points, impact = [], ''
+    parts = [title, lead]
     for index, part in enumerate(parts):
         if not isinstance(part, str) or len(part) > 350 or '\n' in part or '\r' in part:
             logging.info('Invalid length or line break in field %d', index)
@@ -185,10 +192,6 @@ def render(row, item):
     lines = [('🇰🇭 ' if local else '🌐 ') + title]
     if lead:
         lines.append(lead)
-    if points:
-        lines.append('📌 ចំណុចសំខាន់ៗ\n' + '\n'.join('• '+p for p in points))
-    if impact:
-        lines.append('💡 ផលប៉ះពាល់\n' + impact)
     lines.append(f'📰 ប្រភព៖ {source}\n📅 ថ្ងៃចេញផ្សាយ៖ {date}')
     tag = '#CambodiaTech' if local else '#GlobalTech'
     if re.search(r'\b(?:AI|OpenAI|ChatGPT|Anthropic|artificial intelligence)\b', row['title'], re.I):
