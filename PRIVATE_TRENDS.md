@@ -12,8 +12,13 @@ in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
 Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
-It sees only public metadata and excerpts. Neither pass reads full articles or
-independently verifies facts. Review the named source before approving a draft.
+For approval drafts only, the bot selects direct HTTPS publisher URLs.
+It includes up to 2,400 characters from the RSS entry or accessible paragraphs
+inside the article. The model receives public evidence, never bot credentials.
+A lead and each optional point require a matching source span. This checks
+the presence of evidence, not the accuracy of the translation. Index-only
+headlines may appear on /news but cannot be approved. Open the article and
+check attribution, dates, numbers and photos before approving.
 
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
 RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.

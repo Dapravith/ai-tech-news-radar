@@ -12,7 +12,7 @@ class TestBot(unittest.TestCase):
         self.ready = True
         self.updates = []
         self.enterContext(patch.object(r, 'telegram', side_effect=self.api))
-        self.story = {"text":"សួស្តី & news"}
+        self.story = {"text":"សួស្តី & news","url":"https://www.bbc.com/news/article"}
         self.report = self.enterContext(patch.object(r, 'report', side_effect=lambda topic, draft: self.story if draft else [self.story]))
         self.bot = r.Bot('test', '123')
         self.msg = {'chat': dict(id=123, type='private'), 'from': dict(id=123),
@@ -43,10 +43,10 @@ class TestBot(unittest.TestCase):
     def draft(self):
         self.bot.handle(dict(message=self.msg))
         self.assertFalse(self.posts())
-        button = self.calls[-1][1]['reply_markup']['inline_keyboard'][0][0]
+        button = self.calls[-1][1]['reply_markup']['inline_keyboard'][1][0]
         return {'from': dict(id=123), 'data': button['callback_data'],
                 'message': {**self.msg, 'from': dict(id=45), 'message_id': 8,
-                            'text': self.story["text"]}}
+                            'text': self.story["text"], 'reply_markup': self.calls[-1][1]['reply_markup']}}
 
     def test_exact_and_single_use(self):
         q = self.draft()
@@ -117,6 +117,7 @@ class TestBot(unittest.TestCase):
         self.assertEqual([v.get('offset') for k,v in self.calls if k=='getUpdates'], [None,91,96])
 
     def test_empty_review_explained(self):
+        self.report.side_effect = None
         self.report.return_value = None
         self.bot.handle(dict(message=self.msg))
         self.assertIn('២៤', self.calls[-1][1]['text'])
@@ -126,3 +127,100 @@ class TestBot(unittest.TestCase):
         with patch.object(r.time, 'monotonic', side_effect=[0,0,15,15,30]):
             self.bot.poll(listen_seconds=30)
         self.assertEqual([v['timeout'] for k,v in self.calls if k=='getUpdates'], [15,15])
+
+    def test_channel_change_requires_fresh_approval(self):
+        with patch.object(r, 'CHANNEL', '@dailynewsagents'):
+            old = self.draft()
+        self.bot.handle(dict(callback_query=old))
+        self.assertFalse(self.closed)
+        fresh = self.draft()
+        button = self.calls[-1][1]['reply_markup']['inline_keyboard'][1][0]
+        self.assertIn('@agenttexh', button['text'])
+        self.bot.handle(dict(callback_query=fresh))
+        channels = [args['chat_id'] for method, args in self.calls
+                    if method == 'sendMessage' and args['chat_id'] != 123]
+        self.assertEqual(channels, ['@agenttexh'])
+        self.assertIn('https://t.me/agenttexh/', self.calls[-1][1]['text'])
+
+    def test_photo_is_bound_to_approved_caption(self):
+        self.story["photo"] = "https://i.guim.co.uk/img/story.jpg"
+        self.bot.handle(dict(message=self.msg))
+        button = self.calls[-1][1]["reply_markup"]["inline_keyboard"][1][0]
+        msg = dict(self.msg, message_id=9, caption=self.story['text'],
+                   photo=[dict(file_id='telegram-file', file_unique_id='image-A')])
+        msg['reply_markup'] = self.calls[-1][1]['reply_markup']
+        msg.pop('text')
+        msg['from'] = dict(id=45)
+
+        def approve(message):
+            self.bot.handle(dict(callback_query={'from': dict(id=123), 'message': message,
+                                                  'data': button['callback_data']}))
+        approve(dict(msg, caption="Changed"))
+        approve(dict(msg, photo=[dict(file_id='other',file_unique_id='image-B')]))
+        self.assertFalse(self.closed)
+        approve(msg)
+        with self.assertRaises(RuntimeError):
+            approve(msg)
+        photos = [v for k,v in self.calls if k=='sendPhoto' and v['chat_id']==r.CHANNEL]
+        self.assertEqual(photos, [dict(chat_id='@agenttexh', photo='telegram-file',
+                                       caption=self.story['text'])])
+        self.assertFalse(self.posts())
+
+    def test_owner_photo_requires_new_approval(self):
+        q = self.draft()
+        msg = q['message']
+        msg['reply_markup'] = self.calls[-1][1]['reply_markup']
+        self.bot.handle(dict(message=dict(self.msg, reply_to_message=msg, photo=[dict(file_id='mine')])))
+        self.assertEqual(self.calls[-2][1]['photo'], 'mine')
+        self.assertEqual(self.calls[-2][1]['chat_id'], 123)
+        self.assertEqual(self.calls[-2][1]['caption'], msg['text'])
+        self.assertNotEqual(q['data'], self.calls[-1][1]['reply_markup']['inline_keyboard'][1][0]['callback_data'])
+        self.assertFalse(self.posts())
+
+    def test_image_selection(self):
+        from private_trends import dated_feed
+        raw = b"""<rss><channel><item><title>AI</title><link>https://www.theguardian.com/a</link>
+        <pubDate>2026-12-21T20:00:00Z</pubDate>
+        <content width="720" url="https://i.guim.co.uk/a.jpg"/>
+        <thumbnail width="240" url="https://i.guim.co.uk/b.jpg"/>
+        <content width="800" url="https://i.guim.co.uk/logo.jpg"/>
+        <content width="1000" url="https://i.guim.co.uk.fake.com/wrong.jpg"/>
+        </item><item><title>AI 2</title><link>https://www.theguardian.com/b</link>
+        <pubDate>2026-12-21T21:00:00Z</pubDate></item></channel></rss>"""
+        rows = dated_feed(raw,'The Guardian Technology')
+        self.assertEqual([x['photo'] for x in rows], ['https://i.guim.co.uk/a.jpg',None])
+
+    def test_private_image_fallback(self):
+        from news_media import private_photo, PhotoRejected
+        from unittest.mock import Mock
+        api = Mock(side_effect=PhotoRejected)
+        self.assertIsNone(private_photo(api, 123, 'photo', 'ក'*1025))
+        api.assert_not_called()
+        self.assertIsNone(private_photo(api, 123, 'photo', 'ខ្មែរ'))
+        api.assert_called_once()
+        api.side_effect = RuntimeError
+        with self.assertRaises(RuntimeError):
+            private_photo(api, 123, 'photo', 'ខ្មែរ')
+
+    def test_poll_transient_failure(self):
+        self.updates = [dict(update_id=99, message=self.msg)]
+        with patch.object(self.bot, 'api', side_effect=[{}, RuntimeError('getUpdates unavailable'),
+                                                        self.updates, [], {}, dict(message_id=8, text='ok'), {}]), \
+                patch.object(r.time, 'sleep') as delay:
+            self.bot.poll()
+            delay.assert_called_once_with(1)
+        self.report.assert_called_once()
+        self.assertEqual(self.bot.drafts, 1)
+
+    def test_url_visible_only_during_review_and_bound_to_draft(self):
+        q = self.draft()
+        buttons = q['message']['reply_markup']['inline_keyboard']
+        self.assertEqual(buttons[0][0]['url'],self.story['url'])
+        buttons[0][0]['url'] = 'https://www.bbc.com/other'
+        self.bot.handle(dict(callback_query=q))
+        self.assertFalse(self.closed)
+        buttons[0][0]['url'] = self.story['url']
+        self.bot.handle(dict(callback_query=q))
+        public = next(v for k,v in self.calls if k=='sendMessage' and v['chat_id']==r.CHANNEL)
+        self.assertNotIn('reply_markup',public)
+        self.assertNotIn('https://',public['text'])
