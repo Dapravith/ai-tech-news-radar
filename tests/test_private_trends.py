@@ -153,5 +153,12 @@ class PrivateAgentTests(unittest.TestCase):
     def test_media_literacy(self):
         row = dict(self.row, title="Media literacy amid AI scams", category="Cambodia")
         self.assertIsNone(agent.render(row, self.item))
-        self.item.update(title="កម្ពុជាលើកកម្ពស់អក្ខរកម្មប្រព័ន្ធផ្សព្វផ្សាយ")
+        self.item.update(title="កម្ពុជាលើកកម្ពស់អក្ខរកម្មប្រព័ន្ធផ្សព្វផ្សាយដើម្បីទប់ស្កាត់ការឆបោក")
         self.assertTrue(agent.render(row, self.item))
+
+    def test_editorial_corrections(self):
+        for (source, headline), title in agent.REVIEWED_TITLES.items():
+            row = dict(self.row, title=headline, category="Technology", source=source)
+            self.assertIn(title, agent.render(row, self.item))
+            row.update(source="BBC Technology")
+            self.assertIsNone(agent.render(row, self.item))
