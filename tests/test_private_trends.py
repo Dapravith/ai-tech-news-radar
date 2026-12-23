@@ -41,7 +41,7 @@ class PrivateAgentTests(unittest.TestCase):
             text = output.getvalue().strip()
             self.assertIn("📰 ប្រភព៖ BBC Technology", text)
             self.assertIn("២២ ធ្នូ ២០២៦", text)
-            self.assertEqual(text.splitlines()[-1], "#បច្ចេកវិទ្យា #TechNews #GlobalTech #AI")
+            self.assertEqual(text.splitlines()[-1], "#TopTechToday #GlobalTech #AI")
             self.assertNotIn("http", text)
             self.assertEqual(self.model.call_count, 2)
         self.send.assert_not_called()
@@ -246,6 +246,9 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(self.deliver(self.path), 0)
 
     def test_gap_and_stale_boundary(self):
+        now = agent.utc_now()
+        agent.save_state(self.path, {"last-linked-brief":now.isoformat(),
+                                     "last":(now-timedelta(hours=4)).isoformat()}, now)
         self.row['published'] -= timedelta(hours=13)
         self.assertEqual(self.deliver(self.path), 0)
         self.row['published'] += timedelta(hours=3)

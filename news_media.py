@@ -21,6 +21,28 @@ IMAGE_HOSTS = {
 }
 
 
+def publisher_image(url, source):
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme == 'https' and parsed.netloc in IMAGE_HOSTS.get(source, ())
+                and parsed.path.lower().endswith(('.jpg', '.jpeg', '.png'))
+                and not re.search(r'logo|avatar|placeholder|default[-_]image|favicon', parsed.path, re.I))
+    except ValueError:
+        return False
+
+
+def bold_sections(text):
+    """Telegram entity offsets are measured in UTF-16 code units."""
+    result = []
+    offset = 0
+    for line in text.split('\n'):
+        units = len(line.encode('utf-16-le')) // 2
+        if units and line.startswith(('⚡', '📌', '💡')):
+            result.append(dict(type='bold', offset=offset, length=units))
+        offset += units + 1
+    return result
+
+
 def entry_photo(node, source):
     """Pick the largest eligible image in this item. Never use feed-level artwork."""
     images = []
@@ -29,14 +51,10 @@ def entry_photo(node, source):
             continue
         url = child.get('url', '')
         try:
-            parsed = urlsplit(url)
             width = int(child.get('width', '0'))
         except ValueError:
             continue
-        if (parsed.scheme != 'https' or parsed.netloc not in IMAGE_HOSTS.get(source, ())
-                or not parsed.path.lower().endswith(('.jpg', '.jpeg', '.png'))
-                or re.search(r'logo|avatar|placeholder|default[-_]image|favicon', parsed.path, re.I)
-                or (width and width < 200)):
+        if not publisher_image(url, source) or (width and width < 200):
             continue
         images.append((width, url))
     return max(images, default=(0, None))[1]
@@ -71,7 +89,8 @@ def telegram(token, method, **args):
 def private_photo(api, owner, photo, text):
     if photo and fits_caption(text):
         try:
-            return api('sendPhoto', chat_id=owner, photo=photo, caption=text)
+            return api('sendPhoto', chat_id=owner, photo=photo, caption=text,
+                       caption_entities=bold_sections(text))
         except PhotoRejected:
             logging.warning('Telegram declined the image. Using a private text preview.')
     return None

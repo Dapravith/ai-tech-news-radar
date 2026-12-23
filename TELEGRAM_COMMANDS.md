@@ -16,7 +16,7 @@ can stay installed. Leave the n8n Telegram Trigger inactive.
    This also processes pending commands. No sample channel post is sent.
 4. Send /status, /news or /tech (combined), or /cambodia (local tech only). Polls are scheduled every five
    minutes, but GitHub can delay or drop them. Private commands expire after six hours.
-   Public approval still expires 30 minutes after the draft was created.
+   Manual draft approval expires 30 minutes after the draft was created.
    If a command is delayed, run the workflow manually on main to poll now.
    If a draft is close to expiry, request another. Telegram's callback
    spinner can time out while the poll is pending. Check for the bot's receipt.
@@ -32,12 +32,12 @@ seconds after creating a draft, within the eight-minute job timeout. Each
 update is acknowledged separately before processing. A crash or timeout can lose commands. Resubmit missed requests
 after checking delivery. No credentials or messages are persisted to Git
 by the listener. The separate Private trending agent requests scans every five minutes
-using RADAR_BOT_TOKEN and starts a listener after sending private drafts. Existing public
+using RADAR_BOT_TOKEN and starts a listener after delivery. Existing public
 reports stay on their original schedules. To stop polling disable Private
 Telegram commands under Actions. Disable Private trending agent separately
-to stop private alerts.
+to stop automatic publishing.
 
-Only new approved drafts go to @agenttexh. Request a fresh /post after
+Scheduled stories publish to @agenttexh automatically after AI review. Request a fresh /post after
 the channel change. Buttons signed for @dailynewsagents cannot authorize
 a post to the new destination. Legacy public reports remain separate.
 

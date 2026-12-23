@@ -8,7 +8,7 @@ import re
 import time
 from datetime import timedelta
 
-from news_media import telegram, private_photo, fits_caption
+from news_media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
 
 from private_trends import collect, edit, shortlist, trusted_link
 from trending_radar import utc_now
@@ -20,7 +20,8 @@ COMMANDS = {
     "news": "Top technology news",
     "tech": "Technology",
     "cambodia": "Cambodian technology",
-    "post": "Review one draft privately before posting",
+    "post": "Optional manual draft",
+    "edit": "Reply to a publication receipt with /edit and your corrections",
     "status": "Check channel permissions",
     "help": "Show available commands",
 }
@@ -39,6 +40,7 @@ def report(topic, draft):
     return stories[:2]
 
 
+HELP += "\nReply to a private channel receipt with /edit and correction notes to update that post."
 HELP += "\nReply to a text draft with your own photo to preview it before approval."
 
 
@@ -49,6 +51,7 @@ class Bot:
         self.owner = int(owner)
         self.token = token
         self.drafts = 0
+        self.receipt_failed = False
         self.identity = self.api("getMe")
 
     def api(self, method, **args):
@@ -76,7 +79,7 @@ class Bot:
         if not trusted_link(url):
             raise ValueError("Missing trusted publisher article")
         # Bind approval to Telegram's returned text and message ID, never regenerated content.
-        sent = private_photo(self.api, self.owner, photo, text) or self.private(text)
+        sent = private_photo(self.api, self.owner, photo, text) or self.private(text, entities=bold_sections(text))
         media = sent.get("photo")
         key = media[-1]["file_unique_id"] if media else None
         caption = sent["caption"] if media else sent["text"]
@@ -131,9 +134,9 @@ class Bot:
                      reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
         try:
             if media:
-                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text)
+                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text, **({"caption_entities": bold_sections(text)} if bold_sections(text) else {}))
             else:
-                sent = self.api("sendMessage", chat_id=CHANNEL, text=text,
+                sent = self.api("sendMessage", chat_id=CHANNEL, text=text, entities=bold_sections(text),
                                 link_preview_options={"is_disabled": True})
         except RuntimeError:
             self.private("Delivery uncertain. Check the channel before requesting another draft.")
@@ -164,12 +167,20 @@ class Bot:
                 or (query or msg).get("from", {}).get("id") != self.owner):
             return
         if query:
+            action = query.get("data", "")
+            if action.startswith("revise:"):
+                return self.revise(msg, action, "Recheck every fact and correct any Khmer translation errors.")
             return self.approve(query)
         age = time.time() - msg.get("date", 0)
         if not 0 <= age <= COMMAND_TTL:
             if msg.get("text", "").split("@")[0].split(" ")[0].lower() == "/post":
                 self.private("សំណើនេះផុតកំណត់ហើយ។ សូមផ្ញើ /post ម្ដងទៀត។")
             return
+        original = msg.get("reply_to_message") or {}
+        if msg.get("text", "").startswith("/edit ") and self.source_url(original):
+            action = original["reply_markup"]["inline_keyboard"][1][0].get("callback_data", "")
+            if action.startswith("revise:"):
+                return self.revise(original, action, msg["text"][6:].strip())
         if msg.get("photo") and msg.get("reply_to_message"):
             return self.attach(msg)
         words = msg.get("text", "").lower().split()
