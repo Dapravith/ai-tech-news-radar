@@ -240,7 +240,11 @@ new product can qualify. A single clear headline supports a headline translation
 Do not require a full article or evidence of popularity. Rank only within the supplied set. Local means the
 event concerns Cambodia directly. Technology means international. Copy the short id like S1 exactly. Use ONLY that item's title and excerpt.
 Write prose in Khmer script (ភាសាខ្មែរ). Keep id and JSON keys unchanged. Use under 200 characters per field. Use a specific headline and a factual lead.
-Draft a self-contained brief in natural Khmer. Lead with what happened, who is affected
+Draft a self-contained brief in natural Khmer. Keep the headline brief.
+The lead must add information beyond the headline. Use two concise sentences
+if enough evidence is available. Name the reporting party and include a useful
+detail such as the timeline, affected audience or confirmed status. For long
+articles choose two distinct supporting facts from different sentences. Lead with what happened, who is affected
 and when, then add one or two distinct key facts or a concrete consequence if supported.
 For every lead and point provide a short exact verbatim supporting span from summary,
 at least 15 characters, in its original language. Never guess. No opinion or advice.
@@ -257,7 +261,9 @@ Technology means international, Cambodia means local. Copy each short id such as
 Repair language errors and remove unsupported details. Retain a concise verified headline
 even if the lead must be removed. Check who acted and who was affected. For legal
 allegations translate only the headline. Keep lead_quote verbatim from the summary.
-Verify the entire brief. Every sentence must be entailed by its own exact supporting
+Verify the entire brief. Read title, lead and points together. Rewrite a repetitive
+lead with a distinct attributed detail from the evidence, and update lead_quote.
+Avoid awkward Khmer such as ការបញ្ហា. Use បញ្ហា or ការរំខាន as appropriate. Every sentence must be entailed by its own exact supporting
 quote from summary. Correct the Khmer, remove repetition, and drop unsupported details.
 Use [] when there are no supported points. Keep the lead under 240 characters and
 each point under 150. Keep quote fields verbatim in their original language. No implications or advice. Remove repetition. Do not add facts, links, markup or tags.
@@ -306,7 +312,7 @@ def render(row, item, *, brief=False):
                 and fact not in [title, lead, *facts] and numbers(fact) <= numbers(span)):
             facts.append(fact)
             used.add(span)
-    if brief and (not lead or lead == title):
+    if brief and (not lead or lead.strip(' ។!') == title.strip(' ។!') or 'ការបញ្ហា' in lead):
         return None
     parts = [title, lead, *facts]
     for index, part in enumerate(parts):
