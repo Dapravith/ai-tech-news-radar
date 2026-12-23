@@ -21,7 +21,7 @@ class PrivateAgentTests(unittest.TestCase):
         self.now = datetime(2026, 12, 22, 6, tzinfo=timezone.utc)
         self.clock = self.enterContext(patch.object(agent, "utc_now", return_value=self.now))
         self.row = dict(title="AI software launches", category="World",
-                        source="BBC Technology", url="https://www.bbc.com/story", summary="RSS excerpt",
+                        source="BBC Technology", url="https://www.bbc.com/story", summary="The new AI software is available now.",
                         published=self.now)
         self.feed = self.enterContext(patch.object(agent, "collect", return_value=([self.row], False)))
         self.send = self.enterContext(patch.object(agent, "send_telegram"))
@@ -98,7 +98,7 @@ class PrivateAgentTests(unittest.TestCase):
     def test_content_limits(self):
         for lead in ["English", "ព័ត៌មាន ៩៩%", "មើល https://abc.org", "ព័ត៌មាន www.abc.com",
                      "ព័ត៌មាន abc.com", "ព័ត៌មាន @bot", "ព័ត៌មាន #Ad", "ព័ត៌មាន <b>"]:
-            self.item.update(lead=lead)
+            self.item.update(lead=lead, lead_quote=self.row["summary"])
             agent.run(self.path, True)
         self.send.assert_not_called()
 
@@ -116,10 +116,8 @@ class PrivateAgentTests(unittest.TestCase):
                         title="Cambodia launches new AI software", url="https://news.google.com/rss/article")
         self.item.update(lead="ព័ត៌មានបន្ថែម។")
         agent.run(self.path, True)
-        self.send.assert_not_called()
-        self.item.update(lead="")
-        agent.run(self.path, True)
         text = self.send.call_args.args[0]
+        self.assertNotIn("ព័ត៌មានបន្ថែម", text)
         self.assertIn("#CambodiaTech", text)
         self.assertIn("Khmer Times", text)
         self.assertNotIn("Google News", text)
@@ -137,3 +135,14 @@ class PrivateAgentTests(unittest.TestCase):
         self.assertEqual(row['published'].day, 21)
         self.assertIn('២២ ធ្នូ ២០២៦', agent.render(dict(row, category=agent.GLOBAL), self.item))
 
+
+    def test_evidence_for_extra_text(self):
+        row = dict(self.row, category="Technology")
+        lead = "កម្មវិធីនេះអាចប្រើបានហើយ។"
+        self.item.update(lead=lead, points=["គ្មានប្រភព"], impact="គ្មានប្រភព")
+        self.assertNotIn(lead, agent.render(row, self.item))
+        self.item.update(lead_quote=row["summary"])
+        self.assertIn(lead, agent.render(row, self.item))
+        self.assertNotIn("គ្មានប្រភព", agent.render(row, self.item))
+        row["title"] = "AI software lawsuit"
+        self.assertNotIn(lead, agent.render(row, self.item))
