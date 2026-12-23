@@ -10,11 +10,13 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from html import escape
+from html.parser import HTMLParser
+from urllib.request import build_opener, HTTPRedirectHandler
 from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
 from urllib.request import Request, urlopen
 
-from news_radar import (TZ_KH, child_text, get_link, normalize_url, parse_ai_response,
+from news_radar import (TZ_KH, clean, child_text, get_link, normalize_url, parse_ai_response,
                         parse_datetime, parse_feed, send_telegram, tagname)
 from news_media import entry_photo, private_photo, telegram
 from trending_radar import FEEDS, load_state, select_stories, utc_now
@@ -53,16 +55,86 @@ DIGITS = str.maketrans('0123456789', '០១២៣៤៥៦៧៨៩')
 BLOCK = re.compile(r'[#@<>/\\]|www\.|https?[:：]|\w[.。][a-z]{2,}\b|[\u202a-\u202e\u2066-\u2069]', re.I)
 
 
+def trusted_link(url, source=None):
+    """Only accept direct HTTPS article URLs on an approved publisher host."""
+    if not isinstance(url, str) or len(url) > 1500 or re.search(r'[\s\\\x00-\x1f]', url):
+        return False
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return False
+    hosts = HOSTS.get(source, ()) if source is not None else sum(HOSTS.values(), ())
+    return (u.scheme == 'https' and bool(u.path.strip('/'))
+            and any(u.netloc in (h, 'www.' + h) for h in hosts))
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class ArticleText(HTMLParser):
+    """Collect visible paragraphs inside the article, excluding sidebars."""
+    def __init__(self):
+        super().__init__()
+        self.depth = self.skip = 0
+        self.buffer = None
+        self.paragraphs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script', 'style', 'aside', 'nav', 'footer', 'noscript'):
+            self.skip += 1
+        if tag == 'article':
+            self.depth += 1
+        if tag == 'p' and self.depth == 1 and not self.skip:
+            self.buffer = []
+
+    def handle_data(self, data):
+        if self.buffer is not None and not self.skip:
+            self.buffer.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ('script', 'style', 'aside', 'nav', 'footer', 'noscript'):
+            self.skip = max(0, self.skip-1)
+        if tag == 'article':
+            self.depth = max(0, self.depth-1)
+        if tag == 'p' and self.buffer is not None:
+            text = ' '.join(''.join(self.buffer).split())
+            if len(text) >= 50 and not re.search(r'subscribe|newsletter|cookie policy|sign up', text, re.I):
+                self.paragraphs.append(text)
+            self.buffer = None
+
+
+def enrich(row):
+    if not row.get('from_feed') or not trusted_link(row['url'], row['source']) or len(row['summary']) >= 900:
+        return row
+    try:
+        request = Request(row['url'], headers={'User-Agent': 'AI-Tech-Radar/1.0'})
+        with build_opener(NoRedirect).open(request, timeout=6) as response:
+            if response.headers.get_content_type() != 'text/html':
+                return row
+            parser = ArticleText()
+            parser.feed(response.read(900000).decode('utf-8', 'ignore'))
+        pieces = dict.fromkeys([row['summary'], *parser.paragraphs[:6]])
+        return dict(row, summary=' '.join(pieces).strip()[:2400])
+    except Exception:
+        return row
+
+
 def dated_feed(raw, source):
     # Ignore last-modified timestamps. Use the original feed publication field only.
-    dates, photos = {}, {}
+    dates, photos, excerpts = {}, {}, {}
     for node in ET.fromstring(raw).iter():
         if tagname(node) in ('item', 'entry'):
             link = normalize_url(get_link(node))
             photos[link] = entry_photo(node, source)
+            excerpts[link] = max((clean(child.text, 2400) for child in node
+                                  if tagname(child) in ('description','summary','encoded','content')
+                                  and child.text), key=len, default='')
             dates[link] = parse_datetime(child_text(node, {'pubdate', 'published'}))
-    return [dict(row, published=dates[row['url']], photo=photos[row['url']]) for row in parse_feed(raw, source)
-            if dates.get(row['url'])]
+    return [dict(row, published=dates[row['url']], photo=photos[row['url']], from_feed=True,
+                 summary=excerpts[row['url']] or row['summary'])
+            for row in parse_feed(raw, source) if dates.get(row['url'])]
 
 
 def collect():
@@ -89,10 +161,12 @@ def headline(row):
     return 'title:' + hashlib.sha256(normalized.encode()).hexdigest()
 
 
-def shortlist(articles, seen, now, window, topic='news'):
+def shortlist(articles, seen, now, window, topic='news', *, direct=False):
     pool = []
     for row in articles:
         title, source = row['title'], row['source']
+        if direct and not trusted_link(row['url'], source):
+            continue
         indexed = source.startswith('Google News')
         hosts = ('news.google.com',) if indexed else HOSTS.get(source, ())
         url = urlsplit(row['url'])
@@ -166,13 +240,14 @@ new product can qualify. A single clear headline supports a headline translation
 Do not require a full article or evidence of popularity. Rank only within the supplied set. Local means the
 event concerns Cambodia directly. Technology means international. Copy the short id like S1 exactly. Use ONLY that item's title and excerpt.
 Write prose in Khmer script (ភាសាខ្មែរ). Keep id and JSON keys unchanged. Use under 200 characters per field. Use a specific headline and a factual lead.
-For these short snippets leave points and impact empty. Never infer consequences.
-For a lead copy its exact supporting English phrase from summary into lead_quote.
-Do not translate allegations about who was deceived or harmed into different roles.
-For legal claims only translate the headline and leave all other fields empty. For headline-only sources write just a faithful Khmer headline.
+Draft a self-contained brief in natural Khmer. Lead with what happened, who is affected
+and when, then add one or two distinct key facts or a concrete consequence if supported.
+For every lead and point provide a short exact verbatim supporting span from summary,
+at least 15 characters, in its original language. Never guess. No opinion or advice.
+Skip legal claims and headline-only sources when a brief is requested. Otherwise return only their headlines.
 Preserve names, attribution, uncertainty, units and numbers. Avoid invented facts,
 hype, literal translations, repeated points, URLs, markup, hashtags and dates of your own.
-Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"","points":[],"impact":""}]}.
+Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"","points":[{"text":"Khmer fact","quote":"exact evidence"}],"impact":""}]}.
 Use an empty items list when no story qualifies."""
 REVIEW = """Act as a strict native Khmer copy editor and factual reviewer. Compare each
 draft with its own evidence. Check spelling, word choice, natural phrasing, syntax,
@@ -182,9 +257,12 @@ Technology means international, Cambodia means local. Copy each short id such as
 Repair language errors and remove unsupported details. Retain a concise verified headline
 even if the lead must be removed. Check who acted and who was affected. For legal
 allegations translate only the headline. Keep lead_quote verbatim from the summary.
-For these short snippets leave points and impact empty. No implications or advice. Remove repetition. Do not add facts, links, markup or tags.
+Verify the entire brief. Every sentence must be entailed by its own exact supporting
+quote from summary. Correct the Khmer, remove repetition, and drop unsupported details.
+Use [] when there are no supported points. Keep the lead under 240 characters and
+each point under 150. Keep quote fields verbatim in their original language. No implications or advice. Remove repetition. Do not add facts, links, markup or tags.
 Use Cambodian Khmer script (ភាសាខ្មែរ) for prose only. Only return fully checked items in this exact shape
-{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"","points":[],"impact":""}]}.
+{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"","points":[{"text":"Khmer fact","quote":"exact evidence"}],"impact":""}]}.
 For title-only evidence return only a translated title and leave other fields empty."""
 
 
@@ -192,7 +270,7 @@ def numbers(text):
     return set(re.findall(r'\d+(?:[.,]\d+)*%?', text.translate(str.maketrans('០១២៣៤៥៦៧៨៩','0123456789'))))
 
 
-def render(row, item):
+def render(row, item, *, brief=False):
     title, lead, points, impact = (item[k] for k in ('title','lead','points','impact'))
     if not isinstance(points, list) or len(points) > 2 or not title:
         logging.info('Invalid field structure')
@@ -202,22 +280,35 @@ def render(row, item):
     source = row['publisher'] if row['source'].startswith('Google News') else row['source']
     key = (source, row['title'].removesuffix(' - ' + source))
     if key in REVIEWED_TITLES:
-        title, lead = REVIEWED_TITLES[key], ''
+        title = REVIEWED_TITLES[key]
     normalized = title.replace('ណ្ដ', 'ណ្ត').replace('ប្ដ', 'ប្ត').replace('\u200b','').replace(' ','')
     for pattern, term in TERMS.items():
         if re.search(pattern, row['title'], re.I) and term not in normalized:
             if term != 'បណ្តឹង' or 'ប្តឹង' not in normalized:
                 logging.info('Headline failed terminology check')
                 return None
-    # RSS excerpts are too short for speculative impact sections. Only include
-    # details with an exact extract from the source, never a generated rationale.
+    # Require verbatim source spans for details beyond the headline.
     quote = item.get('lead_quote', '')
     legal = re.search(r'\b(?:sues?|sued|lawsuits?|allegations?|accus\w*|charges?)\b',
                       row['title']+' '+row['summary'], re.I)
     if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in row['summary']:
         lead = ''
-    points, impact = [], ''
-    parts = [title, lead]
+    if lead and not numbers(lead) <= numbers(quote):
+        return None
+    facts = []
+    used = {quote} if lead else set()
+    for point in points:
+        if legal or not isinstance(point, dict):
+            continue
+        fact, span = point.get('text'), point.get('quote')
+        if (isinstance(fact, str) and fact.strip() and isinstance(span, str)
+                and len(span.strip()) >= 15 and span in row['summary'] and span not in used
+                and fact not in [title, lead, *facts] and numbers(fact) <= numbers(span)):
+            facts.append(fact)
+            used.add(span)
+    if brief and (not lead or lead == title):
+        return None
+    parts = [title, lead, *facts]
     for index, part in enumerate(parts):
         if not isinstance(part, str) or len(part) > 350 or '\n' in part or '\r' in part:
             logging.info('Invalid length or line break in field %d', index)
@@ -237,6 +328,8 @@ def render(row, item):
     lines = [('🇰🇭 ' if local else '🌐 ') + title]
     if lead:
         lines.append(lead)
+    if facts:
+        lines.append('📌 ចំណុចសំខាន់ៗ\n' + '\n'.join('• ' + fact for fact in facts))
     lines.append(f'📰 ប្រភព៖ {source}\n📅 ថ្ងៃចេញផ្សាយ៖ {date}')
     tag = '#CambodiaTech' if local else '#GlobalTech'
     if re.search(r'\b(?:AI|OpenAI|ChatGPT|Anthropic|artificial intelligence)\b', row['title'], re.I):
@@ -249,12 +342,18 @@ def render(row, item):
     return text
 
 
-def edit(rows):
+def edit(rows, *, brief=False):
     if not rows:
         return []
+    if brief:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            rows = list(pool.map(enrich, rows))
+        rows = [r for r in rows if trusted_link(r['url'], r['source']) and len(r['summary'].strip()) >= 30]
+        if not rows:
+            return []
     # Short opaque labels avoid asking the model to transcribe long URL hashes.
     by_label = {f'S{i}': r for i, r in enumerate(rows, 1)}
-    evidence = {label: dict(id=label, title=r['title'], summary=r['summary'], category=r['category'])
+    evidence = {label: dict(id=label, title=r['title'], summary=r['summary'], category=r['category'], brief_requested=brief)
                 for label, r in by_label.items()}
     try:
         proposed = model(WRITE, list(evidence.values()))
@@ -273,7 +372,7 @@ def edit(rows):
         output = []
         for label, row in by_label.items():
             if label in approved:
-                text = render(row, approved[label])
+                text = render(row, approved[label], brief=brief)
                 if text:
                     output.append(dict(row, text=text))
         logging.info('Reviewed %d, approved %d, validated %d', len(checked), len(approved), len(output))
@@ -303,11 +402,11 @@ def run(path, send=False, *, review=None):
 
     articles, _ = collect()
     window = WINDOW if send else timedelta(days=1)
-    rows = shortlist(articles, seen, now, window)
+    rows = shortlist(articles, seen, now, window, direct=bool(review) or not send)
     # Recent candidates always win. Recover only if an extended gap left no
     # fresh candidates, and never relabel an old item as breaking news.
     if review and send and not rows and (not last or now - last >= WINDOW):
-        rows = shortlist(articles, seen, now, CATCH_UP)
+        rows = shortlist(articles, seen, now, CATCH_UP, direct=True)
         logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
     if send and review and not rows:
         logging.info("No new eligible technology items in %d feed entries", len(articles))
@@ -323,7 +422,7 @@ def run(path, send=False, *, review=None):
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
-    selected = edit(rows)
+    selected = edit(rows, brief=bool(review) or not send)
     if not selected:
         if send and review:
             seen[batch] = now.isoformat()
@@ -339,7 +438,7 @@ def run(path, send=False, *, review=None):
 
     for row in selected:
         if review is not None:
-            review(row["text"], row.get("photo"))
+            review(row["text"], row.get("photo"), row["url"])
         elif not private_photo(api, chat, row.get("photo"), row["text"]):
             send_telegram(escape(row["text"]), token, chat)
         remember(path, seen, row)
