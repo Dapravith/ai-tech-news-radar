@@ -93,6 +93,8 @@ def shortlist(articles, seen, now, window, topic='news'):
         if len(subject.strip()) < 12 or not TECH.search(subject):
             continue
         local = KH.search(subject)
+        if local and not TECH.search(re.sub(r'\b(?:tech|technology|technologies)\b|បច្ចេកវិទ្យា', '', subject, flags=re.I)):
+            continue
         if not local and source.startswith('Google News Cambodia'):
             continue
         category = LOCAL if local else GLOBAL
@@ -111,6 +113,8 @@ def shortlist(articles, seen, now, window, topic='news'):
 # Exact editorial corrections apply only to the matching publisher and headline.
 # Keep the same source/date, selection and approval path as other stories.
 REVIEWED_TITLES = {
+    ('BBC Technology', 'Major Xbox outage resolved after gamers were unable to log in and play games'):
+        'សេវា Xbox ដំណើរការឡើងវិញ ក្រោយមានបញ្ហាដែលធ្វើឱ្យអ្នកលេងមិនអាចចូលគណនី និងលេងហ្គេមបាន',
     ('The Guardian Technology', 'Federal government joins states for first time in lawsuit against Roblox'):
         'ជាលើកដំបូង រដ្ឋាភិបាលសហព័ន្ធអាមេរិកចូលរួមជាមួយរដ្ឋនានាក្នុងការប្តឹងក្រុមហ៊ុន Roblox',
     ('Phnom Penh Post', 'Beyond campaigns: Cambodia pushes for media literacy education amid AI scam risks'):
