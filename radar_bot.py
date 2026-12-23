@@ -80,7 +80,7 @@ class Bot:
         caption = sent["caption"] if media else sent["text"]
         mid = sent["message_id"]
         button = dict(text=f"អនុម័ត → {CHANNEL} (៣០ នាទី)",
-                      callback_data=self.signature(mid, caption, key))
+                      callback_data=self.signature(mid, sent["text"]))
         try:
             self.api("editMessageReplyMarkup", chat_id=self.owner, message_id=mid,
                      reply_markup={"inline_keyboard": [[button]]})
@@ -88,7 +88,7 @@ class Bot:
             self.private("មិនអាចភ្ជាប់ប៊ូតុងអនុម័តបានទេ។ សូមផ្ញើ /post ម្ដងទៀត។")
             raise
         self.drafts += 1
-        logging.info("Private draft delivered with approval button, photo=%s", bool(media))
+        logging.info("Private draft delivered with approval button")
 
     def approve(self, query):
         msg = query.get("message") or {}
@@ -171,11 +171,11 @@ class Bot:
             logging.info("Owner draft request received after %d seconds", int(age))
             self.private("កំពុងពិនិត្យប្រភពព័ត៌មាន និងរៀបចំសេចក្ដីព្រាងជាភាសាខ្មែរ។")
         try:
-            result = report(topic, draft)
+            text = report(topic, draft)
         except Exception:
             self.private("មិនអាចផ្ទៀងផ្ទាត់ព័ត៌មានបាននៅពេលនេះទេ។ សូមព្យាយាមម្ដងទៀត។")
             raise
-        if not result:
+        if not text:
             logging.info("No reviewed story available for private request")
             return self.private("មិនមានព័ត៌មានបច្ចេកវិទ្យាដែលឆ្លងកាត់ការត្រួតពិនិត្យក្នុងរយៈពេល ២៤ ម៉ោងចុងក្រោយនេះទេ។")
         if draft:
@@ -197,16 +197,7 @@ class Bot:
             args = dict(timeout=wait, limit=50, allowed_updates=["message", "callback_query"])
             if offset is not None:
                 args["offset"] = offset
-            # Retry only the read. Never replay an uncertain Telegram send.
-            for attempt in range(3):
-                try:
-                    updates = self.api("getUpdates", **args)
-                    break
-                except RuntimeError as exc:
-                    if attempt == 2 or str(exc) != "getUpdates unavailable":
-                        raise
-                    logging.warning("Temporary Telegram polling failure, retrying")
-                    time.sleep(2 ** attempt)
+            updates = self.api("getUpdates", **args)
             if not updates:
                 if time.monotonic() + 1 < deadline:
                     continue
@@ -240,5 +231,5 @@ if __name__ == "__main__":
     if os.getenv("RADAR_SETUP") == "true":
         bot.api("setMyCommands", commands=[dict(command=k, description=v) for k, v in COMMANDS.items()],
                 scope={"type": "chat", "chat_id": bot.owner})
-        logging.info("Private menu installed. %s permission verified: %s", CHANNEL, bot.can_post())
+        logging.info("Private menu installed. Channel permission verified: %s", bot.can_post())
     bot.poll(listen_seconds=150)
