@@ -125,7 +125,7 @@ class PrivateAgentTests(unittest.TestCase):
     def test_command(self):
         with patch.object(radar_bot, "collect", self.feed), patch.object(radar_bot, "utc_now", self.clock):
             self.assertIsNone(radar_bot.report('cambodia', True))
-            self.assertIn(self.item['title'], radar_bot.report('tech', True))
+            self.assertIn(self.item['title'], radar_bot.report('tech', True)['text'])
 
     def test_original_date(self):
         raw = b'<rss><item><title>AI news</title><link>https://www.bbc.com/a</link><updated>2026-12-23T11:00:00Z</updated></item></rss>'
