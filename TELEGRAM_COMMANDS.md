@@ -40,3 +40,17 @@ to stop private alerts.
 Only new approved drafts go to @agenttexh. Request a fresh /post after
 the channel change. Buttons signed for @dailynewsagents cannot authorize
 a post to the new destination. Legacy public reports remain separate.
+
+## Photo drafts
+
+/post prefers a reviewed story with an image in its own publisher RSS entry.
+The owner sees the picture with the Khmer caption before approval. The approved
+post reuses Telegram's stored photo and exact caption. No public text fallback
+is sent when publishing a photo fails. Check accuracy, credit and permission
+to reuse the image before approving. A feed image can be illustrative.
+
+If a photo is missing or rejected, reply to the text draft with a photo you own
+or have permission to use. The original button closes. Approve only the new
+preview. Send the photo as an image, not as a file. A caption exceeding
+Telegram's limit stays text-only. Private alerts and news replies are delivered
+one story per message to keep photos paired with the right caption.

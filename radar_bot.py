@@ -6,10 +6,9 @@ import logging
 import os
 import re
 import time
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
-
 from datetime import timedelta
+
+from news_media import telegram, private_photo, fits_caption
 
 from private_trends import collect, edit, shortlist
 from trending_radar import utc_now
@@ -29,28 +28,18 @@ HELP = "\n".join(f"/{k} — {v}" for k, v in COMMANDS.items())
 HELP += "\n/post tech or /post cambodia • Approval expires in 30 minutes."
 
 
-def telegram(token, method, **args):
-    request = Request(f"https://api.telegram.org/bot{token}/{method}",
-                      data=json.dumps(args).encode(), headers={"Content-Type": "application/json"})
-    try:
-        with urlopen(request, timeout=25) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        raise RuntimeError(f"{method} HTTP {exc.code}") from None
-    except Exception:
-        raise RuntimeError(f"{method} unavailable") from None
-    if not result.get("ok"):
-        raise RuntimeError(f"{method} rejected")
-    return result["result"]
-
-
 def report(topic, draft):
     articles, _ = collect()
     rows = shortlist(articles, {}, utc_now(), timedelta(days=1), topic)
     stories = edit(rows)
     if not stories:
         return None
-    return "\n\n".join(r["text"] for r in stories[:1 if draft else 2])
+    if draft:
+        return next((r for r in stories if r.get("photo") and fits_caption(r["text"])), stories[0])
+    return stories[:2]
+
+
+HELP += "\nReply to a text draft with your own photo to preview it before approval."
 
 
 class Bot:
@@ -76,16 +65,22 @@ class Bot:
         return self.api("sendMessage", chat_id=self.owner, text=text,
                         link_preview_options={"is_disabled": True}, **args)
 
-    def signature(self, mid, text):
-        payload = json.dumps(["khmer-tech-v1", CHANNEL, self.owner, mid, text], ensure_ascii=False).encode()
+    def signature(self, mid, text, photo_id=None):
+        fields = ["khmer-tech-v1", CHANNEL, self.owner, mid, text]
+        if photo_id:
+            fields.append(photo_id)
+        payload = json.dumps(fields, ensure_ascii=False).encode()
         return "publish:" + hmac.new(self.token.encode(), payload, hashlib.sha256).hexdigest()[:32]
 
-    def review(self, text):
+    def review(self, text, photo=None):
         # Bind approval to Telegram's returned text and message ID, never regenerated content.
-        sent = self.private(text)
+        sent = private_photo(self.api, self.owner, photo, text) or self.private(text)
+        media = sent.get("photo")
+        key = media[-1]["file_unique_id"] if media else None
+        caption = sent["caption"] if media else sent["text"]
         mid = sent["message_id"]
         button = dict(text=f"អនុម័ត → {CHANNEL} (៣០ នាទី)",
-                      callback_data=self.signature(mid, sent["text"]))
+                      callback_data=self.signature(mid, caption, key))
         try:
             self.api("editMessageReplyMarkup", chat_id=self.owner, message_id=mid,
                      reply_markup={"inline_keyboard": [[button]]})
@@ -93,14 +88,19 @@ class Bot:
             self.private("មិនអាចភ្ជាប់ប៊ូតុងអនុម័តបានទេ។ សូមផ្ញើ /post ម្ដងទៀត។")
             raise
         self.drafts += 1
-        logging.info("Private draft delivered with approval button")
+        logging.info("Private draft delivered with approval button, photo=%s", bool(media))
 
     def approve(self, query):
         msg = query.get("message") or {}
-        mid, text = msg.get("message_id"), msg.get("text")
+        media = msg.get("photo")
+        image = media[-1] if media else {}
+        if media and not (image.get("file_id") and image.get("file_unique_id")):
+            return
+        mid = msg.get("message_id")
+        text = msg.get("caption") if media else msg.get("text")
         if not (mid and text and msg.get("from", {}).get("id") == self.identity["id"]
                 and hmac.compare_digest(str(query.get("data", "")).encode(),
-                                        self.signature(mid, text).encode())):
+                                        self.signature(mid, text, image.get("file_unique_id")).encode())):
             return
         if not 0 <= time.time() - msg.get("date", 0) <= TTL:
             self.private("Approval expired. Request a fresh /post.")
@@ -109,16 +109,38 @@ class Bot:
             self.private(f"Cannot post. Check Post Messages permission in {CHANNEL}.")
             return
         # An identical second edit is rejected. Never retry an uncertain channel send.
-        self.api("editMessageText", chat_id=self.owner, message_id=mid,
-                 text="Approval received · " + CHANNEL + "\n\n" + text,
-                 reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
+        if media:
+            self.api("editMessageCaption", chat_id=self.owner, message_id=mid,
+                     caption="Draft closed · " + CHANNEL, reply_markup={"inline_keyboard": []})
+        else:
+            self.api("editMessageText", chat_id=self.owner, message_id=mid,
+                     text="Draft closed · " + CHANNEL + "\n\n" + text,
+                     reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
         try:
-            sent = self.api("sendMessage", chat_id=CHANNEL, text=text,
-                            link_preview_options={"is_disabled": True})
+            if media:
+                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text)
+            else:
+                sent = self.api("sendMessage", chat_id=CHANNEL, text=text,
+                                link_preview_options={"is_disabled": True})
         except RuntimeError:
             self.private("Delivery uncertain. Check the channel before requesting another draft.")
             return
         self.private(f'Published https://t.me/{CHANNEL[1:]}/{sent["message_id"]}')
+
+    def attach(self, msg):
+        original = msg.get("reply_to_message") or {}
+        mid = original.get("message_id")
+        text = original.get("text")
+        buttons = (original.get("reply_markup") or {}).get("inline_keyboard", [])
+        if not (mid and text and fits_caption(text) and buttons and buttons[0]
+                and original.get("from", {}).get("id") == self.identity["id"]
+                and 0 <= time.time() - original.get("date", 0) <= TTL
+                and buttons[0][0].get("callback_data") == self.signature(mid, text)):
+            return self.private("សូមឆ្លើយតបទៅសេចក្ដីព្រាងជាអត្ថបទដែលនៅមានសុពលភាព។ /post")
+        self.api("editMessageText", chat_id=self.owner, message_id=mid,
+                 text="Draft closed · " + CHANNEL + "\n\n" + text,
+                 reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
+        self.review(text, msg["photo"][-1]["file_id"])
 
     def handle(self, update):
         query = update.get("callback_query")
@@ -134,6 +156,8 @@ class Bot:
             if msg.get("text", "").split("@")[0].split(" ")[0].lower() == "/post":
                 self.private("សំណើនេះផុតកំណត់ហើយ។ សូមផ្ញើ /post ម្ដងទៀត។")
             return
+        if msg.get("photo") and msg.get("reply_to_message"):
+            return self.attach(msg)
         words = msg.get("text", "").lower().split()
         command = words[0].split("@")[0] if words else ""
         if command == "/status":
@@ -147,14 +171,18 @@ class Bot:
             logging.info("Owner draft request received after %d seconds", int(age))
             self.private("កំពុងពិនិត្យប្រភពព័ត៌មាន និងរៀបចំសេចក្ដីព្រាងជាភាសាខ្មែរ។")
         try:
-            text = report(topic, draft)
+            result = report(topic, draft)
         except Exception:
             self.private("មិនអាចផ្ទៀងផ្ទាត់ព័ត៌មានបាននៅពេលនេះទេ។ សូមព្យាយាមម្ដងទៀត។")
             raise
-        if not text:
+        if not result:
             logging.info("No reviewed story available for private request")
             return self.private("មិនមានព័ត៌មានបច្ចេកវិទ្យាដែលឆ្លងកាត់ការត្រួតពិនិត្យក្នុងរយៈពេល ២៤ ម៉ោងចុងក្រោយនេះទេ។")
-        return self.review(text) if draft else self.private(text)
+        if draft:
+            return self.review(result["text"], result.get("photo"))
+        for story in result:
+            if not private_photo(self.api, self.owner, story.get("photo"), story["text"]):
+                self.private(story["text"])
 
     def poll(self, listen_seconds=0):
         if self.api("getWebhookInfo").get("url"):
