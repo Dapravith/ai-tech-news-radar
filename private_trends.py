@@ -125,7 +125,7 @@ WRITE = """You edit a technology news bulletin for Cambodian readers. Select up 
 distinct top developments by public impact and timeliness, including one Cambodian
 and one international story when both qualify. Reject non-tech, peripheral mentions,
 ads, routine tips, rumors, opinions and thin or ambiguous claims. Local means the
-event concerns Cambodia directly. Use ONLY that item's title and excerpt.
+event concerns Cambodia directly. Technology means international. Copy the short id like S1 exactly. Use ONLY that item's title and excerpt.
 Write idiomatic, concise standard Khmer. Use a specific headline and a factual lead.
 Add up to two distinct key points and a short practical implication only when explicit
 in the evidence. For headline-only sources write just a faithful Khmer headline.
@@ -137,7 +137,11 @@ REVIEW = """Act as a strict native Khmer copy editor and factual reviewer. Compa
 draft with its own evidence. Check spelling, word choice, natural phrasing, syntax,
 proper names, attribution, uncertainty, numbers and units. Reject unsupported claims,
 duplicate stories, non-technology items, wrong geography or unimportant developments.
-Correct language and remove repetition. Do not add facts, links, markup or tags.
+Technology means international, Cambodia means local. Copy each short id such as S1 exactly.
+Repair language errors and remove unsupported details. Retain a concise verified headline
+even if the lead must be removed. Use a natural news style, for example
+"ក្រុមហ៊ុនបានបញ្ជាក់ថា សេវាកម្មរបស់ខ្លួនបានដំណើរការឡើងវិញហើយ។"
+Never copy example content into unrelated stories. Remove repetition. Do not add facts, links, markup or tags.
 Only return fully checked items in this exact shape
 {"items":[{"id":"given id","approved":true,"title":"...","lead":"","points":[],"impact":""}]}.
 For title-only evidence return only a translated title and leave other fields empty."""
@@ -184,19 +188,25 @@ def render(row, item):
 def edit(rows):
     if not rows:
         return []
-    evidence = {r['id']: {k:r[k] for k in ('id','title','summary','category')} for r in rows}
+    # Short opaque labels avoid asking the model to transcribe long URL hashes.
+    by_label = {f'S{i}': r for i, r in enumerate(rows, 1)}
+    evidence = {label: dict(id=label, title=r['title'], summary=r['summary'], category=r['category'])
+                for label, r in by_label.items()}
     try:
-        drafts = {d['id']:d for d in model(WRITE, list(evidence.values())) if d['id'] in evidence}
+        proposed = model(WRITE, list(evidence.values()))
+        drafts = {d['id']:d for d in proposed if d['id'] in evidence}
+        logging.info('Candidates %d, proposed %d, matched %d', len(rows), len(proposed), len(drafts))
         if not drafts:
             return []
         checked = model(REVIEW, [dict(evidence=evidence[i], draft=d) for i,d in drafts.items()])
         approved = {d['id']:d for d in checked if d.get('approved') is True and d['id'] in drafts}
         output = []
-        for row in rows:
-            if row['id'] in approved:
-                text = render(row, approved[row['id']])
+        for label, row in by_label.items():
+            if label in approved:
+                text = render(row, approved[label])
                 if text:
                     output.append(dict(row, text=text))
+        logging.info('Reviewed %d, approved %d, validated %d', len(checked), len(approved), len(output))
         if output:
             other = next((r for r in output if r['category'] != output[0]['category']), None)
             if other:
