@@ -1,4 +1,4 @@
-"""Deliver reviewed stories to the owner without consuming Telegram updates."""
+"""Publish reviewed scheduled stories and keep manual checks private."""
 import argparse
 import logging
 import os
@@ -8,15 +8,15 @@ from private_trends import run
 from radar_bot import Bot
 
 
-def deliver(path):
+def deliver(path, *, publish=False):
     token = os.getenv("RADAR_BOT_TOKEN", "").strip()
     if not token or token == os.getenv("TELEGRAM_BOT_TOKEN", "").strip():
         raise ValueError("Configure a dedicated RADAR_BOT_TOKEN")
     owner = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     bot = Bot(token, owner)
-    # Scheduling can only create private drafts. The command listener is the
-    # sole consumer of approval callbacks and verifies the owner and signature.
-    run(path, send=True, review=bot.review)
+    run(path, send=True, review=bot.publish if publish else bot.review, public=publish)
+    if bot.receipt_failed:
+        raise RuntimeError("Public post saved but owner receipt failed. Do not repost.")
     return bot.drafts
 
 
@@ -24,7 +24,9 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", required=True, type=Path)
-    count = deliver(parser.parse_args().state)
+    parser.add_argument("--publish", action="store_true")
+    args = parser.parse_args()
+    count = deliver(args.state, publish=args.publish)
     if os.getenv('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as outputs:
             print(f'drafts={count}', file=outputs)
