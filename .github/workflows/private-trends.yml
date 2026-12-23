@@ -1,6 +1,9 @@
 name: Private trending agent
 
 on:
+  push:
+    branches: [main]
+    paths: ['private_trends.py']
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -20,7 +23,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.send)
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -32,6 +35,9 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
       - run: python private_trends.py
+        env:
+          OPENROUTER_API_KEY: ${{ github.event_name == 'push' && secrets.OPENROUTER_API_KEY || '' }}
+          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
 
   deliver:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
@@ -60,6 +66,7 @@ jobs:
           fi
       - name: Scan and deliver privately
         env:
+          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
