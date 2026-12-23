@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 from news_radar import (TZ_KH, child_text, get_link, normalize_url, parse_ai_response,
                         parse_datetime, parse_feed, send_telegram, tagname)
+from news_media import entry_photo, private_photo, telegram
 from trending_radar import FEEDS, load_state, select_stories, utc_now
 
 WINDOW = timedelta(hours=3)
@@ -45,11 +46,13 @@ BLOCK = re.compile(r'[#@<>/\\]|www\.|https?[:：]|\w[.。][a-z]{2,}\b|[\u202a-\u
 
 def dated_feed(raw, source):
     # Ignore last-modified timestamps. Use the original feed publication field only.
-    dates = {}
+    dates, photos = {}, {}
     for node in ET.fromstring(raw).iter():
         if tagname(node) in ('item', 'entry'):
-            dates[normalize_url(get_link(node))] = parse_datetime(child_text(node, {'pubdate', 'published'}))
-    return [dict(row, published=dates[row['url']]) for row in parse_feed(raw, source)
+            link = normalize_url(get_link(node))
+            photos[link] = entry_photo(node, source)
+            dates[link] = parse_datetime(child_text(node, {'pubdate', 'published'}))
+    return [dict(row, published=dates[row['url']], photo=photos[row['url']]) for row in parse_feed(raw, source)
             if dates.get(row['url'])]
 
 
@@ -296,7 +299,12 @@ def run(path, send=False):
     if not send:
         print(report)
         return
-    send_telegram(escape(report), token, chat)
+    def api(method, **args):
+        return telegram(token, method, **args)
+
+    for row in selected:
+        if not private_photo(api, chat, row.get("photo"), row["text"]):
+            send_telegram(escape(row["text"]), token, chat)
     stamp = utc_now()
     seen["last"] = stamp.isoformat()
     for row in selected:
