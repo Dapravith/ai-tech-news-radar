@@ -41,7 +41,7 @@ class PrivateAgentTests(unittest.TestCase):
             text = output.getvalue().strip()
             self.assertIn("📰 ប្រភព៖ BBC Technology", text)
             self.assertIn("២២ ធ្នូ ២០២៦", text)
-            self.assertEqual(text.splitlines()[-1], "#បច្ចេកវិទ្យា #TechNews #GlobalTech #AI")
+            self.assertEqual(text.splitlines()[-1], "#TopTechToday #GlobalTech #AI")
             self.assertNotIn("http", text)
             self.assertEqual(self.model.call_count, 2)
         self.send.assert_not_called()
@@ -319,3 +319,45 @@ class ScheduledDraftTests(unittest.TestCase):
         self.row['published'] -= timedelta(hours=25)
         self.assertEqual(self.deliver(self.path),0)
         self.model.assert_not_called()
+
+    def test_scheduled_publish_after_review(self):
+        def api(token, method, **kwargs):
+            if method == 'getMe':
+                return dict(id=45)
+            if method == 'getChatMember':
+                return dict(status='administrator',can_post_messages=True)
+            if method == 'sendPhoto':
+                self.assertEqual(self.model.call_count,2)
+                self.assertEqual(kwargs['chat_id'],'@agenttexh')
+                self.assertNotIn('reply_markup',kwargs)
+                return dict(message_id=999, photo=[{}])
+            if method == 'sendMessage':
+                self.assertEqual(kwargs['chat_id'],123)
+                self.assertTrue(kwargs['reply_markup']['inline_keyboard'][1][0]['callback_data'].startswith('revise:'))
+                return dict(message_id=1000)
+            raise AssertionError(method)
+        self.api.side_effect=api
+        self.assertEqual(self.deliver(self.path,publish=True),1)
+        self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.assertEqual(sum(c.args[1]=='sendPhoto' for c in self.api.call_args_list),1)
+
+    def test_scheduled_public_skips_old_and_rejected(self):
+        self.row['published'] -= timedelta(hours=4)
+        self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.model.assert_not_called()
+        self.row['published'] += timedelta(hours=4)
+        self.verdict.update(approved=False)
+        self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.assertTrue(all(c.args[1]=='getMe' for c in self.api.call_args_list))
+
+    def test_impact_requires_source(self):
+        self.row['summary'] += ' Online service was restored after the outage.'
+        item=dict(self.verdict,impact='សេវាអនឡាញដំណើរការឡើងវិញហើយ។',
+                  impact_quote='Online service was restored after the outage.', question='តើអ្នកយល់យ៉ាងណាដែរ?')
+        row=dict(self.row, category=agent.GLOBAL,title='AI cybersecurity update')
+        text=agent.render(row,item,brief=True)
+        self.assertIn('💡',text)
+        self.assertIn('💬',text)
+        self.assertIn('#CyberSecurity',text)
+        self.assertNotIn('💡',agent.render(row,dict(item,impact_quote='unsupported'),brief=True))
+        self.assertIsNone(agent.render(row,dict(item,title='សុវត្ថិភាពខ្ពស់បំផុត'),brief=True))
