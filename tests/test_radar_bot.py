@@ -200,3 +200,13 @@ class TestBot(unittest.TestCase):
         api.side_effect = RuntimeError
         with self.assertRaises(RuntimeError):
             private_photo(api, 123, 'photo', 'ខ្មែរ')
+
+    def test_poll_transient_failure(self):
+        self.updates = [dict(update_id=99, message=self.msg)]
+        with patch.object(self.bot, 'api', side_effect=[{}, RuntimeError('getUpdates unavailable'),
+                                                        self.updates, [], {}, dict(message_id=8, text='ok'), {}]), \
+                patch.object(r.time, 'sleep') as delay:
+            self.bot.poll()
+            delay.assert_called_once_with(1)
+        self.report.assert_called_once()
+        self.assertEqual(self.bot.drafts, 1)
