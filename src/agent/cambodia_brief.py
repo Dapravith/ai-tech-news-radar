@@ -6,7 +6,6 @@ No feed snippets are treated as independently verified factual summaries.
 """
 from __future__ import annotations
 
-import argparse
 from datetime import datetime, timedelta, timezone
 import html
 import json
@@ -18,8 +17,9 @@ from urllib.parse import quote_plus
 from src.agent.news_radar import (TZ_KH, clean, fetch_feed, make_id, normalize_url,
                         report_timestamp, send_telegram, similar_headline)
 
+from src.tools.sources import fetch_sources, load_data
+from src.tools.cli import report_parser
 from src.agent.memory import ROOT, read_state, save_state
-from src.tools.sources import load_data
 
 STATE_FILE = ROOT / "state" / "cambodia_seen.json"
 OUTPUT_FILE = ROOT / "out" / "cambodia_latest.html"
@@ -234,15 +234,8 @@ def run(now: datetime, state_path: Path, *, dry_run: bool, test_mode: bool,
         logging.info("%s: all destinations already delivered", slot)
         return 0
 
-    articles, failures = [], []
-    for name, url in FEEDS.items():
-        try:
-            items = fetch_feed(name, url)
-            logging.info("%s: %d indexed headlines", name, len(items))
-            articles.extend(items)
-        except Exception as error:
-            failures.append(name)
-            logging.warning("%s unavailable: %s", name, type(error).__name__)
+    batches, failures = fetch_sources(FEEDS.items(), fetch_feed)
+    articles = [item for batch in batches.values() for item in batch]
     if dry_run:
         from collections import Counter
         counts = Counter(clean(str(a.get("publisher", "")), 100) or "(missing)" for a in articles)
@@ -301,12 +294,8 @@ def run(now: datetime, state_path: Path, *, dry_run: bool, test_mode: bool,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--test-mode", action="store_true")
-    parser.add_argument("--merge-state", metavar="SNAPSHOT")
+    parser = report_parser(__doc__, merge=True)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if args.merge_state:
         save_state(merge_state(load_state(STATE_FILE), load_state(Path(args.merge_state))), STATE_FILE)
         return 0

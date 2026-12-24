@@ -151,6 +151,17 @@ class PrivateAgentTests(unittest.TestCase):
             self.assertIsNone(radar_bot.report('cambodia', True))
             self.assertIn(self.item['title'], radar_bot.report('tech', True)['text'])
 
+    def test_repeated_url_keeps_its_own_date_photo_and_excerpt(self):
+        entries = [f"""<item><title>Update {day}</title><link>https://www.bbc.com/a</link>
+            <published>2026-12-{day}T12:00:00Z</published><description>Report {day}</description>
+            <thumbnail url="https://ichef.bbci.co.uk/{day}.jpg"/></item>""" for day in (21, 22)]
+        rows = agent.dated_feed(("<rss>" + "".join(entries) + "</rss>").encode(), "BBC Technology")
+        self.assertEqual(len(rows), 2)
+        for day, row in zip((21, 22), rows):
+            self.assertEqual(row["published"].day, day)
+            self.assertEqual(row["photo"], f"https://ichef.bbci.co.uk/{day}.jpg")
+            self.assertEqual(row["summary"], f"Report {day}")
+
     def test_original_date(self):
         raw = b'<rss><item><title>AI news</title><link>https://www.bbc.com/a</link><updated>2026-12-23T11:00:00Z</updated></item></rss>'
         self.assertEqual(agent.dated_feed(raw, "BBC Technology"), [])

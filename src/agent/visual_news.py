@@ -6,7 +6,6 @@ independent confirmation from an RSS headline or an AI translation.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import html
 import json
@@ -31,6 +30,7 @@ from src.tools.visual_quality import (apply_approved_copy, approval_for_slot,
                             read_approvals, review_request,
                             normalize_visual_text)
 
+from src.tools.cli import report_parser
 from src.agent.memory import ROOT, read_state as load_state, save_state
 from src.tools.sources import load_data
 
@@ -596,13 +596,9 @@ def execute(edition: str, *, dry_run: bool, test_mode: bool,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = report_parser(__doc__, merge=True)
     parser.add_argument("--edition", choices=EDITIONS)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--test-mode", action="store_true")
-    parser.add_argument("--merge-state", type=Path)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if args.merge_state:
         save_state(merge_state(read_state(), read_state(args.merge_state)), STATE_FILE)
         return 0

@@ -6,7 +6,6 @@ The ranking is a *newsworthiness proxy*, not measured social virality.
 """
 from __future__ import annotations
 
-import argparse
 import difflib
 import hashlib
 import html
@@ -19,8 +18,9 @@ from pathlib import Path
 
 from src.agent.news_radar import TZ_KH, clean, fetch_feed, normalize_url, parse_datetime, report_timestamp, send_telegram
 
+from src.tools.sources import fetch_sources, load_data
+from src.tools.cli import report_parser
 from src.agent.memory import ROOT, read_state
-from src.tools.sources import load_data
 
 STATE_FILE = ROOT / "state" / "trending_seen.json"
 LAST_REPORT_KEY = "__last_delivered_at__"
@@ -226,11 +226,8 @@ def render_report(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Daily trending intelligence")
-    parser.add_argument("--test-mode", action="store_true", help="Post test report without changing state")
-    parser.add_argument("--dry-run", action="store_true", help="Print report, do not post or change state")
+    parser = report_parser(__doc__)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     now = utc_now()
     seen = load_state(STATE_FILE)
     # A delayed scheduled backup must not send another briefing simply because
@@ -247,15 +244,12 @@ def main() -> int:
     failed: list[str] = []
     available: set[str] = set()
     for category, sources in FEEDS.items():
-        for name, url in sources:
-            try:
-                fetched = fetch_feed(name, url)
-                available.add(category)
-                articles.extend(dict(item, category=category) for item in fetched)
-                logging.info("%s / %s: %d entries", category, name, len(fetched))
-            except Exception as exc:
-                failed.append(name)
-                logging.warning("%s / %s unavailable: %s", category, name, exc)
+        batches, failures = fetch_sources(sources, fetch_feed)
+        failed.extend(failures)
+        if batches:
+            available.add(category)
+        for batch in batches.values():
+            articles.extend(dict(item, category=category) for item in batch)
     if not available:
         logging.error("All trending feeds unavailable; no channel post")
         return 1

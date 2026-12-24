@@ -6,7 +6,6 @@ import logging
 import os
 import re
 import unicodedata
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from html import escape
@@ -16,8 +15,8 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
 from urllib.request import Request, urlopen
 
-from src.agent.news_radar import (TZ_KH, clean, child_text, get_link, normalize_url,
-                        parse_datetime, parse_feed, send_telegram, tagname)
+from src.agent.news_radar import (TZ_KH, clean, feed_entries, normalize_url,
+                        parse_datetime, send_telegram, tagname)
 from src.models.openrouter import complete
 from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, WRITE
 from src.api.media import publisher_image, entry_photo, private_photo, telegram
@@ -138,21 +137,9 @@ def enrich(row):
 
 
 def dated_feed(raw, source):
-    # Ignore last-modified timestamps. Use the original feed publication field only.
-    dates, photos, excerpts = {}, {}, {}
-    for node in ET.fromstring(raw).iter():
-        if tagname(node) in ('item', 'entry'):
-            link = normalize_url(get_link(node))
-            photos[link] = entry_photo(node, source)
-            excerpts[link] = max((clean(child.text, 3600) for child in node
-                                  if tagname(child) in ('description','summary','encoded','content')
-                                  and child.text), key=len, default='')
-            dates[link] = parse_datetime(child_text(node, {'pubdate', 'published'}))
     rows = []
-    for row in parse_feed(raw, source):
+    for node, row in feed_entries(raw, source, original_date=True):
         link = row['url']
-        if not dates.get(link):
-            continue
         # Convert only the publisher's known tracking path. Never follow arbitrary redirects.
         if source == "It's FOSS":
             match = re.fullmatch(r'https://feed\.itsfoss\.com/link/\d+/\d+/([a-z0-9-]+)', link)
@@ -160,8 +147,10 @@ def dated_feed(raw, source):
                 row['url'] = 'https://itsfoss.com/' + match[1]
             if not trusted_link(row['url'], source):
                 continue
-        rows.append(dict(row, published=dates[link], photo=photos[link], from_feed=True,
-                         summary=excerpts[link] or row['summary']))
+        excerpts = (clean(child.text, 3600) for child in node
+                    if child.text and tagname(child) in ('description', 'summary', 'encoded', 'content'))
+        rows.append(dict(row, photo=entry_photo(node, source), from_feed=True,
+                         summary=max(excerpts, key=len, default='') or row['summary']))
     return rows
 
 

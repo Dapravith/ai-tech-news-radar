@@ -2,7 +2,6 @@
 """Cloud-scheduled public tech news monitor, with optional free AI summarization."""
 from __future__ import annotations
 
-import argparse
 import difflib
 import hashlib
 import html
@@ -23,8 +22,9 @@ import xml.etree.ElementTree as ET
 from src.models.openrouter import complete
 from src.prompts.digest import SUMMARY
 
+from src.tools.sources import fetch_sources, load_data
+from src.tools.cli import report_parser
 from src.agent.memory import ROOT, read_state as read_seen_state
-from src.tools.sources import load_data
 
 STATE_FILE = ROOT / 'state' / 'seen.json'
 TRENDING_STATE_FILE = ROOT / 'state' / 'trending_seen.json'
@@ -97,15 +97,14 @@ def normalize_url(url: str) -> str:
     return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip('/') or '/', '', urlencode(filtered), ''))
 
 
-def parse_feed(raw: bytes, source: str) -> list[dict]:
-    root = ET.fromstring(raw)
-    items = []
-    for node in root.iter():
+def feed_entries(raw, source, *, original_date=False):
+    dates = {'pubdate', 'published'} if original_date else {'pubdate', 'published', 'updated', 'date'}
+    for node in ET.fromstring(raw).iter():
         if tagname(node) not in ('item', 'entry'):
             continue
         title = clean(child_text(node, {'title'}), 180)
         url = normalize_url(get_link(node))
-        pub = parse_datetime(child_text(node, {'pubdate', 'published', 'updated', 'date'}))
+        pub = parse_datetime(child_text(node, dates))
         summary = clean(child_text(node, {'description', 'summary', 'content'}), 300)
         # Google News is an index, not an original publisher. RSS <source>
         # identifies the outlet that reported a headline; never attribute
@@ -115,8 +114,11 @@ def parse_feed(raw: bytes, source: str) -> list[dict]:
             item = {'title': title, 'url': url, 'published': pub, 'source': source, 'summary': summary}
             if publisher:
                 item['publisher'] = publisher
-            items.append(item)
-    return items
+            yield node, item
+
+
+def parse_feed(raw: bytes, source: str) -> list[dict]:
+    return [item for _, item in feed_entries(raw, source)]
 
 
 def fetch_feed(source: str, url: str) -> list[dict]:
@@ -363,23 +365,13 @@ def send_telegram(message: str, token: str, chat_id: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--dry-run', action='store_true', help='Print digest, do not send or alter state')
-    parser.add_argument('--test-mode', action='store_true', help='Send one test notification without changing dedup state')
+    parser = report_parser(__doc__)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
     now = datetime.now(timezone.utc)
     seen = read_seen_state(STATE_FILE)
     trending_seen = read_seen_state(TRENDING_STATE_FILE)
-    all_items, errors = [], []
-    for source, url in FEEDS.items():
-        try:
-            found = fetch_feed(source, url)
-            all_items.extend(found)
-            logging.info('%s: %d entries', source, len(found))
-        except Exception as exc:
-            errors.append(source)
-            logging.warning('%s: feed unavailable (%s)', source, exc)
+    batches, errors = fetch_sources(FEEDS.items(), fetch_feed)
+    all_items = [item for batch in batches.values() for item in batch]
     if len(errors) == len(FEEDS):
         # The workflow-level failure notifier sends one operational alert.
         # Keep local and dry runs side-effect-free when all sources fail.

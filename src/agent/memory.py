@@ -20,3 +20,18 @@ def save_state(state, path):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temporary.replace(path)
+
+
+if __name__ == "__main__":
+    # The two daily reports store flat maps of story IDs to timestamps.
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--merge-state", type=Path, required=True)
+    snapshot = parser.parse_args().merge_state
+    if snapshot.name not in ("seen.json", "trending_seen.json"):
+        parser.error("Expected a daily news or trending snapshot")
+    destination = ROOT / "state" / snapshot.name
+    if not destination.is_file() or not snapshot.is_file():
+        parser.error("Both delivery histories must exist")
+    save_state(read_state(destination) | read_state(snapshot), destination)
