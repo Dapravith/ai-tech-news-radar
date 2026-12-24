@@ -356,6 +356,9 @@ class ScheduledDraftTests(unittest.TestCase):
             item = agent.resolve_quotes(dict(self.verdict, **change),agent.passages(self.row['summary']))
             self.assertIsNone(agent.render(dict(self.row,category=agent.GLOBAL),item,brief=True,full=True))
 
+    def test_khmer_repetition_mark(self):
+        self.assertTrue(agent.khmer_prose('ម៉ូដែល AI អាចធ្វើកិច្ចការសំខាន់ៗមួយចំនួនបាន។'))
+
     def test_english_names(self):
         row = dict(self.row,category=agent.GLOBAL,title='Sam Altman discusses ChatGPT')
         self.assertIsNone(agent.render(row, dict(self.verdict,title='សាម អាល់តម៉ែន ថ្លែងអំពី ChatGPT')))
