@@ -341,7 +341,7 @@ def khmer_prose(part):
     if '�' in value or re.search(r'្(?![ក-អ])', value):
         return False
     # Permit Latin brands and abbreviations alongside meaningful Khmer text.
-    letters = [c for c in value if c.isalpha()]
+    letters = [c for c in value if c.isalpha() and c != 'ៗ']
     khmer = sum('ក' <= c <= 'ឳ' for c in letters)
     return (khmer >= 3 and khmer * 3 >= len(letters)
             and all('ក' <= c <= 'ឳ' or c.isascii() for c in letters))
