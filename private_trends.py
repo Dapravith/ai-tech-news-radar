@@ -32,12 +32,13 @@ SOURCES = FEEDS[GLOBAL] + FEEDS[LOCAL] + [
      quote_plus(QUERY) + '&hl=en-US&gl=US&ceid=US:en'),
     ('The Guardian Technology', 'https://www.theguardian.com/technology/rss'),
     ('TechCrunch', 'https://techcrunch.com/feed/'),
+    ("It's FOSS", 'https://feed.itsfoss.com/'),
     ('Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'),
     ('The Verge', 'https://www.theverge.com/rss/index.xml'),
     ('WIRED', 'https://www.wired.com/feed/rss'),
     ('Khmer Times', 'https://www.khmertimeskh.com/feed/'),
 ]
-HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog', 'blog.github.com'),
+HOSTS = {"It's FOSS": ('itsfoss.com',), 'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blog', 'blog.github.com'),
          'TechCrunch': ('techcrunch.com',), 'Ars Technica': ('arstechnica.com',),
          'The Verge': ('theverge.com',), 'WIRED': ('wired.com',),
          'Khmer Times': ('khmertimeskh.com',),
@@ -45,6 +46,7 @@ HOSTS = {'BBC Technology': ('bbc.com', 'bbc.co.uk'), 'GitHub Blog': ('github.blo
 KH = re.compile(r'\b(?:cambodia\w*|khmer|phnom penh|bakong|khqr)\b|កម្ពុជា|ខ្មែរ|ភ្នំពេញ', re.I)
 TECH = re.compile(
     r'\b(?:ai|artificial intelligence|machine learning|llms?|openai|anthropic|chatgpt|'
+    r'vulnerabilit(?:y|ies)|zero-day|security (?:patch|flaw|update|alert)|phishing|'
     r'xbox|roblox|playstation|data analytics|software|hardware|apps?|tech(?:nology|nologies)?|digital|cyber\w*|malware|ransomware|'
     r'data (?:cent(?:er|re)s?|breach\w*|privacy)|hackers?|chipsets?|chips?|semiconductors?|'
     r'robots?|robotics|telecom\w*|internet|5g|smartphones?|iphone\w*|android|fintech|'
@@ -143,9 +145,21 @@ def dated_feed(raw, source):
                                   if tagname(child) in ('description','summary','encoded','content')
                                   and child.text), key=len, default='')
             dates[link] = parse_datetime(child_text(node, {'pubdate', 'published'}))
-    return [dict(row, published=dates[row['url']], photo=photos[row['url']], from_feed=True,
-                 summary=excerpts[row['url']] or row['summary'])
-            for row in parse_feed(raw, source) if dates.get(row['url'])]
+    rows = []
+    for row in parse_feed(raw, source):
+        link = row['url']
+        if not dates.get(link):
+            continue
+        # Convert only the publisher's known tracking path. Never follow arbitrary redirects.
+        if source == "It's FOSS":
+            match = re.fullmatch(r'https://feed\.itsfoss\.com/link/\d+/\d+/([a-z0-9-]+)', link)
+            if match:
+                row['url'] = 'https://itsfoss.com/' + match[1]
+            if not trusted_link(row['url'], source):
+                continue
+        rows.append(dict(row, published=dates[link], photo=photos[link], from_feed=True,
+                         summary=excerpts[link] or row['summary']))
+    return rows
 
 
 def collect():
@@ -281,7 +295,7 @@ def model(prompt, data):
 WRITE = """You edit a technology news bulletin for Cambodian readers. Select up to two
 distinct top developments by public impact and timeliness, including one Cambodian
 and one international story when both qualify. Reject non-tech, peripheral mentions,
-ads, routine tips, rumors, opinions and ambiguous claims.
+ads, routine tips, rumors, opinions and ambiguous claims. Allow timely open-source product roundups with verifiable features.
 A short report about a specific tech lawsuit, outage, public AI safety initiative or
 new product can qualify. A single clear headline supports a headline translation.
 Do not require a full article or evidence of popularity. Rank only within the supplied set. Local means the
@@ -293,8 +307,8 @@ Draft a self-contained brief in natural Khmer. Keep the headline brief.
 The lead must add information beyond the headline. Use two concise sentences
 if enough evidence is available. Name the reporting party and include a useful
 detail such as the timeline, affected audience or confirmed status. For long
-articles choose two distinct supporting facts from different sentences. Lead with what happened, who is affected
-and when, then add one or two distinct key facts or a concrete consequence if supported.
+articles choose two or three distinct supporting facts from different sentences. Lead with what happened, who is affected
+and when, then add up to three distinct key facts or a concrete consequence if supported.
 Explain a technical term simply if the source defines it. Add a short impact
 on readers or action ONLY when explicitly reported, with its own impact_quote.
 Reserve a distinct passage for a factual question and answer. Keep the whole Khmer post under 850 characters. Use a supporting passage label in each quote field. Never guess. No invented advice. Respect the scope of scientific results and hypotheses.
@@ -352,7 +366,7 @@ def render(row, item, *, brief=False, full=False):
                                     item.get('points',[]), item.get('impact',''))
     if not isinstance(lead,str):
         return None
-    if not isinstance(points, list) or len(points) > 2 or not title:
+    if not isinstance(points, list) or len(points) > 3 or not title:
         logging.info('Invalid field structure')
         return None
     if not isinstance(title, str):
@@ -430,6 +444,8 @@ def render(row, item, *, brief=False, full=False):
         if part and (not khmer_prose(part) or (index != len(parts)-2 and '?' in part)):
             logging.info('Non-Khmer field %d', index)
             return None
+        if part and re.search(r'🔴|🟢|🟠|🟡|\b(?:HIGH|CRITICAL)\b|កម្រិតអាសន្ន|កម្រិតហានិភ័យ៖', part):
+            return None
         if part and BLOCK.search(unicodedata.normalize('NFKC', part)):
             logging.info('Link or markup in field %d', index)
             return None
@@ -442,13 +458,15 @@ def render(row, item, *, brief=False, full=False):
     if any(term in ''.join(parts).replace('\u200b','').replace(' ', '') for term in
            ('សុវត្ថិភាពខ្ពស់បំផុត', 'មិនអាចទម្លុះ', 'សុវត្ថិភាព១០០%', 'សុវត្ថិភាព100%')):
         return None
-    lines = ['⚡️ ' + title]
+    kind = story_kind(row, item, impact)
+    lines = [LABELS[kind]] if kind in LABELS else []
+    lines.append(story_icon(row['title']) + ' ' + title)
     if lead:
         lines.append(lead)
     if facts:
-        lines.append('📌 ចំណុចសំខាន់ៗ\n' + '\n'.join('• ' + fact for fact in facts))
+        lines.append('📌 ចំណុចសំខាន់ៗដែលគួរដឹង\n' + '\n'.join('• ' + fact for fact in facts))
     if impact:
-        lines.append('💡 ផលប៉ះពាល់ចំពោះអ្នកប្រើប្រាស់\n' + impact)
+        lines.append('💡 អត្ថន័យសម្រាប់អ្នកប្រើប្រាស់\n' + impact)
     if question:
         lines.append('💬 ' + question + '\n' + answer)
     lines.append(f'📰 ប្រភព៖ {source}\n📅 ថ្ងៃចេញផ្សាយ៖ {date}')
@@ -461,6 +479,10 @@ def render(row, item, *, brief=False, full=False):
         tag += ' #Android'
     elif re.search(r'xbox|gaming|playstation', row['title'], re.I):
         tag += ' #Gaming'
+    if re.search(r'open[- ]source', row['title'], re.I):
+        tag += ' #OpenSource'
+    if kind in LABELS:
+        tag += ' ' + {'GOOD':'#GoodNews', 'WARNING':'#Warning', 'HIGH':'#HighRisk', 'CRITICAL':'#CriticalAlert'}[kind]
     if local:
         tag += ' #Cambodia'
     lines.append('#TopTechToday ' + tag)
@@ -524,7 +546,50 @@ def edit(rows, *, brief=False, revision=None, full=False):
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)
         raise RuntimeError('Khmer review failed') from None
 
-def run(path, send=False, *, review=None, public=False):
+def morning_brief(path, seen, articles, now, deliver):
+    """One overnight roundup on the first eligible run between 07:00 and noon ICT."""
+    local = now.astimezone(TZ_KH)
+    key = 'morning:' + local.date().isoformat()
+    if not 7 <= local.hour < 12 or key in seen:
+        return
+    # Keep the live three-hour window for individual full posts.
+    older = [r for r in articles if r['published'] < now - WINDOW]
+    rows = shortlist(older, seen, now, timedelta(hours=15), direct=True)
+    if not rows:
+        return
+    attempt = parse_datetime(seen.get('morning-attempt', ''))
+    if attempt and now - attempt < timedelta(minutes=45):
+        return
+    reviewed = edit(rows, brief=True, full=True)
+    # A digest must never truncate a security warning or omit its safety advice.
+    picks = [r for r in reviewed if not r['text'].startswith(('🔴','🟠','🟡'))][:2]
+    if not picks:
+        seen['morning-attempt'] = now.isoformat()
+        save_state(path, seen, now)
+        return
+    day = f'{local.day} {MONTHS[local.month-1]} {local.year}'.translate(DIGITS)
+    sections = ['🌅 Top Tech Morning Brief\nព័ត៌មានបច្ចេកវិទ្យាពេលព្រឹក • ' + day]
+    for row in picks:
+        blocks = row['text'].removeprefix(LABELS['GOOD'] + '\n\n').split('\n\n')
+        sections.append('\n'.join([blocks[0], blocks[1], blocks[-2]]))
+    sections.append('#TopTechMorningBrief #TechNews' +
+                    (' #CambodiaTech' if any(r['category'] == LOCAL for r in picks) else ''))
+    try:
+        deliver('\n\n'.join(sections), picks)
+    except RuntimeError as exc:
+        if str(exc) not in ('sendPhoto unavailable', 'sendMessage unavailable'):
+            raise
+        seen[key] = now.isoformat()
+        save_state(path, seen, now)
+        raise
+    seen[key] = now.isoformat()
+    for row in picks:
+        seen[row['id']] = seen[headline(row)] = now.isoformat()
+    save_state(path, seen, now)
+    logging.info('Morning brief confirmed, %d stories', len(picks))
+
+
+def run(path, send=False, *, review=None, public=False, morning=None):
     now = utc_now()
     seen = load_state(path)
     if any(parse_datetime(value) is None for value in seen.values()):
@@ -553,9 +618,13 @@ def run(path, send=False, *, review=None, public=False):
         elif not last or now - last >= WINDOW:
             rows = shortlist(articles, seen, now, CATCH_UP, direct=True)
             logging.info("Catch-up scan (12 hours), %d candidates", len(rows))
+    def roundup():
+        if public and send and morning:
+            morning_brief(path, seen, articles, now, morning)
+
     if send and review and not rows:
         logging.info("No new eligible technology items in %d feed entries", len(articles))
-        return
+        return roundup()
     if send and review:
         # Do not repeatedly pay for the same unchanged, rejected shortlist.
         batch = 'linked-batch:' + hashlib.sha256(json.dumps(sorted(
@@ -563,7 +632,7 @@ def run(path, send=False, *, review=None, public=False):
         rejected = parse_datetime(seen.get(batch, ''))
         if rejected and now - rejected < timedelta(hours=1):
             logging.info("Unchanged reviewed shortlist, awaiting new items")
-            return
+            return roundup()
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
@@ -573,7 +642,7 @@ def run(path, send=False, *, review=None, public=False):
             seen[batch] = now.isoformat()
             save_state(path, seen, now)
         logging.info('No qualifying reviewed stories')
-        return
+        return roundup()
     report = '\n\n'.join(row['text'] for row in selected)
     if not send:
         print(report)
@@ -599,6 +668,7 @@ def run(path, send=False, *, review=None, public=False):
             age = int((now - row["published"]).total_seconds() / 60)
             logging.info("%s confirmed, article age %d minutes", "Channel post" if public else "Private draft", age)
     logging.info("Telegram accepted %d stories", len(selected))
+    roundup()
 
 
 def remember(path, seen, row):

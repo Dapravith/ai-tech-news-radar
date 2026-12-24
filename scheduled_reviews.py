@@ -14,7 +14,8 @@ def deliver(path, *, publish=False):
         raise ValueError("Configure a dedicated RADAR_BOT_TOKEN")
     owner = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     bot = Bot(token, owner)
-    run(path, send=True, review=bot.publish if publish else bot.review, public=publish)
+    run(path, send=True, review=bot.publish if publish else bot.review, public=publish,
+        morning=bot.morning if publish else None)
     if bot.receipt_failed:
         raise RuntimeError("Public post saved but owner receipt failed. Do not repost.")
     return bot.drafts
