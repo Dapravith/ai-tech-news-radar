@@ -3,8 +3,22 @@
 Scheduled scans automatically publish reviewed technology news up to three hours
 old to @agenttexh. No owner approval is required. A private copy with the source,
 channel permalink and correction button follows publication. Manual /post drafts
-remain private until approved. Older catch-up stories are eligible only for
-private delivery. To stop automatic publication disable Private trending agent
+remain private until approved. Top Tech Morning Brief runs once on an eligible
+scheduled scan from 07:00 until noon Cambodia time. Delayed or missed runs
+and insufficient evidence can leave a day without an edition. The digest
+summarizes up to two unseen stories aged over 3 and at most 15 hours.
+It excludes labeled warnings. Each headline and lead has a source and date.
+The private digest receipt links to all sources. Use Telegram for manual
+digest corrections. Single-story editions can use a publisher thumbnail.
+Multiple stories use text to avoid a misleading cover. Full alerts stay
+within the three-hour window. Text takes priority over photos if too long.
+
+The editor can mark good news and warnings with a supporting passage.
+HIGH requires explicit high severity security evidence and sourced impact.
+CRITICAL requires active exploitation and an urgent update instruction.
+These editorial labels cannot diagnose the reader's device.
+
+To stop automatic publication disable Private trending agent
 in GitHub Actions. Leave Private Telegram commands enabled for corrections.
 
 The editor checks publication dates, feed domains and the existing Google News
@@ -14,11 +28,10 @@ in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
 Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
-For approval drafts only, the bot selects direct HTTPS publisher URLs.
-It includes up to 2,400 characters from the RSS entry or accessible paragraphs
+For public stories and approval drafts, the bot selects direct HTTPS publisher URLs.
+It includes up to 3,600 characters from the RSS entry or accessible paragraphs
 inside the article. The model receives public evidence, never bot credentials.
-A lead and each optional point require a matching source span. This checks
-the presence of evidence, not the accuracy of the translation. Index-only
+Full stories require a lead, at least one key point and a direct answer with distinct evidence. Translation can still contain mistakes. Index-only
 headlines may appear on /news but cannot be approved. Open the article and
 check attribution, dates, numbers and photos before approving.
 
