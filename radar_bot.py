@@ -32,7 +32,7 @@ HELP += "\n/post tech or /post cambodia • Approval expires in 30 minutes."
 def report(topic, draft):
     articles, _ = collect()
     rows = shortlist(articles, {}, utc_now(), timedelta(days=1), topic, direct=draft)
-    stories = edit(rows, brief=draft)
+    stories = edit(rows, brief=draft, full=draft)
     if not stories:
         return None
     if draft:
@@ -121,7 +121,7 @@ class Bot:
             articles, _ = collect()
             rows = shortlist([a for a in articles if a.get("url") == url], {}, utc_now(),
                              timedelta(hours=36), direct=True)
-            result = edit(rows, brief=True, revision=(note, previous)) if rows else []
+            result = edit(rows, brief=True, full=True, revision=(note, previous)) if rows else []
         except Exception:
             result = []
         if not result or result[0]["url"] != url:

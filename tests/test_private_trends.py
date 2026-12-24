@@ -50,7 +50,13 @@ class PrivateAgentTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertIsNone(agent.render(self.row, dict(self.item, title=title)))
 
+    def add_answer(self):
+        self.row['summary'] += ' The app supports Khmer. The software works offline.'
+        self.item.update(points=[dict(text='កម្មវិធីនេះគាំទ្រភាសាខ្មែរ។', quote='P2')],
+                         question='តើត្រូវភ្ជាប់អ៊ីនធឺណិតទេ?', answer='កម្មវិធីនេះអាចដំណើរការដោយគ្មានអ៊ីនធឺណិត។', answer_quote='P3')
+
     def test_preview(self):
+        self.add_answer()
         with patch("sys.stdout", new_callable=io.StringIO) as output:
             agent.run(self.path)
             text = output.getvalue().strip()
@@ -140,6 +146,7 @@ class PrivateAgentTests(unittest.TestCase):
         self.assertNotIn("Google News", text)
 
     def test_command(self):
+        self.add_answer()
         with patch.object(radar_bot, "collect", self.feed), patch.object(radar_bot, "utc_now", self.clock):
             self.assertIsNone(radar_bot.report('cambodia', True))
             self.assertIn(self.item['title'], radar_bot.report('tech', True)['text'])
@@ -335,13 +342,47 @@ class ScheduledDraftTests(unittest.TestCase):
         self.assertEqual(self.deliver(self.path),0)
         self.model.assert_not_called()
 
+    def complete_story(self):
+        self.row['summary'] += ' The app supports Khmer. It works without an internet connection.'
+        self.verdict.update(points=[dict(text='កម្មវិធីនេះគាំទ្រភាសាខ្មែរ។', quote='P2')],
+                            question='តើត្រូវភ្ជាប់អ៊ីនធឺណិតដើម្បីប្រើកម្មវិធីនេះទេ?',
+                            answer='អ្នកអាចប្រើកម្មវិធីនេះដោយមិនចាំបាច់ភ្ជាប់អ៊ីនធឺណិត។',
+                            answer_quote='P3')
+
+    def test_incomplete_public_brief(self):
+        self.complete_story()
+        for change in (dict(answer=''), dict(answer_quote='P2'), dict(answer_quote='P9'),
+                       dict(points=[]), dict(answer='អាចប្រើបាន ៣ ថ្ងៃ។')):
+            item = agent.resolve_quotes(dict(self.verdict, **change),agent.passages(self.row['summary']))
+            self.assertIsNone(agent.render(dict(self.row,category=agent.GLOBAL),item,brief=True,full=True))
+
+    def test_khmer_repetition_mark(self):
+        self.assertTrue(agent.khmer_prose('ម៉ូដែល AI អាចធ្វើកិច្ចការសំខាន់ៗមួយចំនួនបាន។'))
+
+    def test_english_names(self):
+        row = dict(self.row,category=agent.GLOBAL,title='Sam Altman discusses ChatGPT')
+        self.assertIsNone(agent.render(row, dict(self.verdict,title='សាម អាល់តម៉ែន ថ្លែងអំពី ChatGPT')))
+        self.assertIn('Sam Altman',agent.render(row,dict(self.verdict,title='Sam Altman ថ្លែងអំពីការប្រើប្រាស់ ChatGPT')))
+
+    def test_us_abbreviation_keeps_subject_and_action_together(self):
+        sentence = 'Sam Altman asked the U.S. government to create an agency.'
+        self.assertEqual(agent.passages(sentence), {'P1': sentence})
+
+    def test_wordpress_article(self):
+        parser = agent.ArticleText()
+        body = 'This is a complete article paragraph from a technology publisher.'
+        parser.feed('<div class="entry-content wp-block-post-content"><div></div><p>'+body+'</p></div><p>'+body+'</p>')
+        self.assertEqual(parser.paragraphs,[body])
+
     def test_scheduled_publish_after_review(self):
+        self.complete_story()
         def api(token, method, **kwargs):
             if method == 'getMe':
                 return dict(id=45)
             if method == 'getChatMember':
                 return dict(status='administrator',can_post_messages=True)
             if method == 'sendPhoto':
+                self.assertIn(self.verdict['question']+'\n'+self.verdict['answer'],kwargs['caption'])
                 self.assertEqual(self.model.call_count,2)
                 self.assertEqual(kwargs['chat_id'],'@agenttexh')
                 self.assertNotIn('reply_markup',kwargs)
@@ -372,7 +413,7 @@ class ScheduledDraftTests(unittest.TestCase):
         row=dict(self.row, category=agent.GLOBAL,title='AI cybersecurity update')
         text=agent.render(row,item,brief=True)
         self.assertIn('💡',text)
-        self.assertIn('💬',text)
+        self.assertNotIn('💬',text)
         self.assertIn('#CyberSecurity',text)
         self.assertNotIn('💡',agent.render(row,dict(item,impact_quote='unsupported'),brief=True))
         self.assertIsNone(agent.render(row,dict(item,title='សុវត្ថិភាពខ្ពស់បំផុត'),brief=True))

@@ -77,7 +77,7 @@ class ArticleText(HTMLParser):
     """Collect visible paragraphs inside the article, excluding sidebars."""
     def __init__(self):
         super().__init__()
-        self.depth = self.skip = 0
+        self.depth = self.skip = self.entry = 0
         self.buffer = None
         self.paragraphs = []
         self.poster = None
@@ -89,7 +89,9 @@ class ArticleText(HTMLParser):
             self.skip += 1
         if tag == 'article':
             self.depth += 1
-        if tag == 'p' and self.depth == 1 and not self.skip:
+        if tag == 'div' and (self.entry or 'wp-block-post-content' in (dict(attrs).get('class') or '').split()):
+            self.entry += 1
+        if tag == 'p' and (self.depth == 1 or self.entry) and not self.skip:
             self.buffer = []
 
     def handle_data(self, data):
@@ -101,6 +103,8 @@ class ArticleText(HTMLParser):
             self.skip = max(0, self.skip-1)
         if tag == 'article':
             self.depth = max(0, self.depth-1)
+        if tag == 'div' and self.entry:
+            self.entry -= 1
         if tag == 'p' and self.buffer is not None:
             text = ' '.join(''.join(self.buffer).split())
             if len(text) >= 50 and not re.search(r'subscribe|newsletter|cookie policy|sign up', text, re.I):
@@ -112,7 +116,10 @@ def enrich(row):
     if not row.get('from_feed') or not trusted_link(row['url'], row['source']) or (len(row['summary']) >= 900 and row.get('photo')):
         return row
     try:
-        request = Request(row['url'], headers={'User-Agent': 'AI-Tech-Radar/1.0'})
+        url = row['url']
+        if row['source'] == 'TechCrunch' and re.fullmatch(r'/[0-9]{4}/[0-9]{2}/[0-9]{2}/[^/]+', urlsplit(url).path) and '?' not in url and '#' not in url:
+            url += '/'
+        request = Request(url, headers={'User-Agent': 'AI-Tech-Radar/1.0'})
         with build_opener(NoRedirect).open(request, timeout=6) as response:
             if response.headers.get_content_type() != 'text/html':
                 return row
@@ -219,7 +226,7 @@ TERMS = {
 
 
 def passages(summary):
-    blocks = re.split(r'(?<=[.!?។])\s+', summary)
+    blocks = re.split(r'(?<!\b[A-Za-z]\.[A-Za-z]\.)(?<=[.!?។])\s+', summary)
     return {f'P{i}': block for i, block in enumerate(blocks, 1) if len(block.strip()) >= 15}
 
 
@@ -229,7 +236,7 @@ def resolve_quotes(item, sources):
         return sources.get(value, value) if isinstance(value, str) else ''
 
     result = dict(item)
-    for field in ('lead_quote', 'impact_quote'):
+    for field in ('lead_quote', 'impact_quote', 'answer_quote'):
         result[field] = resolve(item.get(field))
     if isinstance(item.get('points'), list):
         result['points'] = [dict(p, quote=resolve(p.get('quote')))
@@ -237,11 +244,26 @@ def resolve_quotes(item, sources):
     return result
 
 
+COPY_RULES = """
+Keep people's names, brands, companies, products, model names and acronyms in
+the exact English spelling and capitalization used by the source in every field.
+List the exact English names used in the story in names, including the main
+subject and products. Copy these names verbatim into the Khmer copy.
+Never phonetically transliterate them into Khmer. Use the full name on first mention.
+In a brief include at least one distinct key point. End with a specific Khmer
+question ending in ? and a direct explanatory answer in Khmer (under 180 characters).
+Use a separate source passage for answer_quote. Check that it answers the question.
+Prefer how it works, who is covered or what remains undecided. Never solicit opinions
+or speculate about Cambodia. Omit optional impact before sacrificing the answer.
+Reject a brief if evidence is insufficient. Keep the whole post under 850 characters.
+"""
+
+
 def model(prompt, data):
     key = os.environ['OPENROUTER_API_KEY'].strip()
     body = dict(model=os.getenv('RADAR_MODEL') or 'openai/gpt-4.1-mini', temperature=0,
                 max_tokens=2400, messages=[
-                    dict(role='system', content=prompt + ' For every quote field use the exact passage label, for example P1, '
+                    dict(role='system', content=prompt + COPY_RULES + ' For every quote field use the exact passage label, for example P1, '
                          'from this story only. Use one supporting passage per statement. '
                          'Return a flat items array with an id for each result, never wrapper objects. In headlines translate lawsuit as ពាក្យបណ្តឹង, sue as ប្តឹង, '
                          'scam as ការឆបោក, and media literacy as អក្ខរកម្មប្រព័ន្ធផ្សព្វផ្សាយ. Never confuse '
@@ -275,15 +297,14 @@ articles choose two distinct supporting facts from different sentences. Lead wit
 and when, then add one or two distinct key facts or a concrete consequence if supported.
 Explain a technical term simply if the source defines it. Add a short impact
 on readers or action ONLY when explicitly reported, with its own impact_quote.
-Write one short, natural Khmer discussion question ending in ? that makes no
-new claim. Keep the whole Khmer post under 850 characters. Use a supporting passage label in each quote field. Never guess. No invented advice. Respect the scope of scientific results and hypotheses.
+Reserve a distinct passage for a factual question and answer. Keep the whole Khmer post under 850 characters. Use a supporting passage label in each quote field. Never guess. No invented advice. Respect the scope of scientific results and hypotheses.
 Never turn a proof under assumptions into a claim of absolute security.
 When revision_note is present, revise the prior text using that editorial preference
 only if supported by this source. A note is not factual evidence.
 Skip legal claims and headline-only sources when a brief is requested. Otherwise return only their headlines.
 Preserve names, attribution, uncertainty, units and numbers. Avoid invented facts,
 hype, literal translations, repeated points, URLs, markup, hashtags and dates of your own.
-Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":""}]}.
+Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[]}]}.
 Use an empty items list when no story qualifies."""
 REVIEW = """Act as a strict native Khmer copy editor and factual reviewer. Compare each
 draft with its own evidence. Check spelling, word choice, natural phrasing, syntax,
@@ -306,7 +327,7 @@ Never imply an absolute guarantee. Check translation of jargon, numbers, negatio
 and the scope and assumptions of any verification. A question must not add facts.
 Ignore unsupported claims from revision notes. Remove repetition. Do not add facts, links, markup or tags.
 Use Cambodian Khmer script (ភាសាខ្មែរ) for prose only. Only return fully checked items in this exact shape
-{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":""}]}.
+{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[]}]}.
 For title-only evidence return only a translated title and leave other fields empty."""
 
 
@@ -320,13 +341,13 @@ def khmer_prose(part):
     if '�' in value or re.search(r'្(?![ក-អ])', value):
         return False
     # Permit Latin brands and abbreviations alongside meaningful Khmer text.
-    letters = [c for c in value if c.isalpha()]
+    letters = [c for c in value if c.isalpha() and c != 'ៗ']
     khmer = sum('ក' <= c <= 'ឳ' for c in letters)
     return (khmer >= 3 and khmer * 3 >= len(letters)
             and all('ក' <= c <= 'ឳ' or c.isascii() for c in letters))
 
 
-def render(row, item, *, brief=False):
+def render(row, item, *, brief=False, full=False):
     title, lead, points, impact = (item.get('title'), item.get('lead',''),
                                     item.get('points',[]), item.get('impact',''))
     if not isinstance(lead,str):
@@ -375,15 +396,38 @@ def render(row, item, *, brief=False):
             and len(span.strip()) >= 15 and span in row['summary'] and span not in used
             and numbers(impact) <= numbers(span) and impact not in [title, lead, *facts]):
         impact = ''
-    question = item.get('question', '')
-    if not isinstance(question, str) or not question.endswith('?') or numbers(question) or len(question)>150:
-        question = ''
-    parts = [title, lead, *facts, impact, question]
+    question, answer = item.get('question'), item.get('answer')
+    evidence = item.get('answer_quote')
+    if not (lead and isinstance(question, str) and question.endswith('?')
+            and question.count('?') == 1 and len(question) <= 150
+            and isinstance(answer, str) and answer.strip() and '?' not in answer
+            and answer.strip(' ។!') not in [x.strip(' ។!') for x in [title, lead, *facts, impact]]
+            and isinstance(evidence, str) and len(evidence.strip()) >= 15
+            and evidence in row['summary'] and evidence not in used
+            and (not impact or evidence != span)
+            and numbers(question + ' ' + answer) <= numbers(evidence)):
+        question = answer = ''
+    if full and (not facts or not answer):
+        logging.info('Incomplete brief: missing sourced key point or answer')
+        return None
+    parts = [title, lead, *facts, impact, question, answer]
+    source_text = row['title'] + ' ' + row['summary']
+    copy = ' '.join(parts)
+    names = item.get('names', [])
+    if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip()
+                                          or n not in source_text or n not in copy for n in names):
+        return None
+    # Also catch omitted headline subjects and mixed-case product names.
+    subjects = re.findall(r'\b(?:Sam Altman|Android|Claude|Gemini|Anthropic|[A-Za-z]*[a-z][A-Z][A-Za-z0-9]*)\b', row['title'])
+    if any(name not in copy for name in subjects):
+        return None
+    if 'Sam Altman' in source_text and re.search(r'សាម\s*អាល់|អាល់តម៉ែន', copy):
+        return None
     for index, part in enumerate(parts):
         if not isinstance(part, str) or len(part) > 350 or '\n' in part or '\r' in part:
             logging.info('Invalid length or line break in field %d', index)
             return None
-        if part and not khmer_prose(part):
+        if part and (not khmer_prose(part) or (index != len(parts)-2 and '?' in part)):
             logging.info('Non-Khmer field %d', index)
             return None
         if part and BLOCK.search(unicodedata.normalize('NFKC', part)):
@@ -406,7 +450,7 @@ def render(row, item, *, brief=False):
     if impact:
         lines.append('💡 ផលប៉ះពាល់ចំពោះអ្នកប្រើប្រាស់\n' + impact)
     if question:
-        lines.append('💬 ' + question)
+        lines.append('💬 ' + question + '\n' + answer)
     lines.append(f'📰 ប្រភព៖ {source}\n📅 ថ្ងៃចេញផ្សាយ៖ {date}')
     tag = '#CambodiaTech' if local else '#GlobalTech'
     if re.search(r'\b(?:AI|OpenAI|ChatGPT|Anthropic|artificial intelligence)\b', row['title'], re.I):
@@ -422,7 +466,7 @@ def render(row, item, *, brief=False):
     lines.append('#TopTechToday ' + tag)
     # Keep complete evidence-backed sentences and source details intact.
     if row.get('photo') and len('\n\n'.join(lines).encode('utf-16-le')) > 2048:
-        lines = [line for line in lines if not line.startswith('💬')]
+        lines = [line for line in lines if not line.startswith('💡')]
     text = '\n\n'.join(lines)
     if len(text.encode('utf-16-le')) > 3500:
         logging.info('Telegram length limit')
@@ -430,7 +474,7 @@ def render(row, item, *, brief=False):
     return text
 
 
-def edit(rows, *, brief=False, revision=None):
+def edit(rows, *, brief=False, revision=None, full=False):
     if not rows:
         return []
     if brief:
@@ -467,7 +511,7 @@ def edit(rows, *, brief=False, revision=None):
         for label, row in by_label.items():
             if label in approved:
                 verified = resolve_quotes(approved[label], evidence[label]['summary'])
-                text = render(row, verified, brief=brief)
+                text = render(row, verified, brief=brief, full=full)
                 if text:
                     output.append(dict(row, text=text))
         logging.info('Reviewed %d, approved %d, validated %d', len(checked), len(approved), len(output))
@@ -523,7 +567,7 @@ def run(path, send=False, *, review=None, public=False):
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
-    selected = edit(rows, brief=bool(review) or not send)
+    selected = edit(rows, brief=bool(review) or not send, full=public or not send)
     if not selected:
         if send and review:
             seen[batch] = now.isoformat()
