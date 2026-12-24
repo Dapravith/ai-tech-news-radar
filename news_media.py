@@ -10,6 +10,7 @@ from news_radar import tagname
 
 
 IMAGE_HOSTS = {
+    "It's FOSS": {"itsfoss.com", "www.itsfoss.com"},
     'BBC Technology': {'ichef.bbci.co.uk'},
     'The Guardian Technology': {'i.guim.co.uk'},
     'TechCrunch': {'techcrunch.com'},
@@ -37,8 +38,12 @@ def bold_sections(text):
     offset = 0
     for line in text.split('\n'):
         units = len(line.encode('utf-16-le')) // 2
-        if units and line.startswith(('⚡', '📌', '💡')):
+        if units and line.startswith(('⚡', '📌', '💡', '📱', '🤖', '💬', '🟠', '🔴', '🟢', '🟡', '🌅')):
             result.append(dict(type='bold', offset=offset, length=units))
+        elif line.startswith('• ') and '៖' in line:
+            label = line.split('៖', 1)[0][2:]
+            if label and len(label) <= 55:
+                result.append(dict(type='bold', offset=offset+2, length=len(label.encode('utf-16-le'))//2))
         offset += units + 1
     return result
 
