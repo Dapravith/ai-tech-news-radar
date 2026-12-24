@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 
 from src.agent.news_radar import (TZ_KH, clean, feed_entries, normalize_url,
                         parse_datetime, send_telegram, tagname)
-from src.models.openrouter import complete
+from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, WRITE
 from src.api.media import publisher_image, entry_photo, private_photo, telegram
 from src.agent.trending_radar import FEEDS, load_state, select_stories, utc_now
@@ -257,9 +257,12 @@ def resolve_quotes(item, sources):
 def model(prompt, data):
     task = ("Write the top eligible technology news in Khmer from these records. "
             if prompt == WRITE else "Proofread and verify these drafts in Khmer. ")
+    model_id = selected_model("RADAR_MODEL", "chatgpt")
+    if prompt == REVIEW:
+        model_id = selected_model("RADAR_REVIEW_MODEL", model_id)
     return complete(prompt + COPY_RULES + EVIDENCE_RULES, task + json.dumps(data, ensure_ascii=False),
                     key=os.environ["OPENROUTER_API_KEY"].strip(),
-                    model=os.getenv("RADAR_MODEL") or "openai/gpt-4.1-mini", max_tokens=2400)
+                    model=model_id, max_tokens=2400)
 
 
 def numbers(text):

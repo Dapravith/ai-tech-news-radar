@@ -87,6 +87,7 @@ jobs:
       # Public channel username; not a credential. Keep operational alerts private.
       TELEGRAM_CHANNEL_ID: '@dailynewsagents'
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      RADAR_DIGEST_MODEL: ${{ vars.RADAR_DIGEST_MODEL }}
       TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode && 'true' || 'false' }}
       PYTHONUNBUFFERED: "1"
 

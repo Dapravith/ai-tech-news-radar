@@ -33,6 +33,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+          RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
           RADAR_SETUP: ${{ github.event_name != 'schedule' && 'true' || 'false' }}
         run: |
           if [ -z "$RADAR_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then

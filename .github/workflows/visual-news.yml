@@ -160,6 +160,7 @@ jobs:
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      VISUAL_TRANSLATION_MODEL: ${{ vars.VISUAL_TRANSLATION_MODEL }}
       VISUAL_NEWS_ENABLED: ${{ vars.VISUAL_NEWS_ENABLED }}
       # New safety switch defaults OFF until Khmer poster QA is accepted.
       VISUAL_PUBLICATION_REVIEWED: ${{ vars.VISUAL_PUBLICATION_REVIEWED }}

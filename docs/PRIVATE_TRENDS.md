@@ -27,7 +27,7 @@ credited. Indexed headlines get no extra prose. RSS publication dates are shown
 in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
-Khmer and evidence review with the same OpenRouter model. Each pass costs tokens.
+Khmer and evidence review with a separately configurable OpenRouter model. Each pass costs tokens.
 For public stories and approval drafts, the bot selects direct HTTPS publisher URLs.
 It includes up to 3,600 characters from the RSS entry or accessible paragraphs
 inside the article. The model receives public evidence, never bot credentials.
@@ -36,7 +36,8 @@ headlines may appear on /news but cannot be approved. Open the article and
 check attribution, dates, numbers and photos before approving.
 
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
-RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.
+`RADAR_MODEL` selects the writer. `RADAR_REVIEW_MODEL` defaults to the writer.
+Review failure stops delivery. See [model options](../README.md#choose-ai-models).
 Source labels, dates and final hashtags come from code. Article URLs are private.
 On main, changes to src/agent/private_trends.py or src/agent/scheduled_reviews.py trigger a no-send
 preview unless the deployment commit includes [verify-private]. That marker

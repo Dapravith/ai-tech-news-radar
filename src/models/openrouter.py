@@ -1,6 +1,26 @@
 """Shared OpenRouter client for structured news responses."""
 import json
+import os
 from urllib.request import Request, urlopen
+
+
+PRESETS = {
+    "claude": "anthropic/claude-sonnet-4.6",
+    "chatgpt": "openai/gpt-4.1-mini",
+    "gemini": "google/gemini-3.5-flash",
+    "free": "openrouter/free",
+}
+
+
+def selected_model(variable, default):
+    """Resolve a friendly preset or preserve an explicit OpenRouter model ID."""
+    name = os.getenv(variable, "").strip() or default
+    if name.casefold() in PRESETS:
+        return PRESETS[name.casefold()]
+    provider, _, model = name.partition("/")
+    if not provider or not model or any(char.isspace() for char in name):
+        raise ValueError(f"Use a preset or provider/model ID for {variable}")
+    return name
 
 
 def complete(system, user, *, key, model, max_tokens, temperature=0, timeout=40, title=None):
@@ -18,7 +38,7 @@ def complete(system, user, *, key, model, max_tokens, temperature=0, timeout=40,
 
 
 def parse_ai_response(result: dict) -> list[dict]:
-    """Parse structured free-model output; never trust model-provided article IDs."""
+    """Parse structured model output; never trust model-provided article IDs."""
     if not isinstance(result, dict):
         raise ValueError('OpenRouter returned an invalid response')
     choices = result.get('choices')
