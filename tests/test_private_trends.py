@@ -397,7 +397,78 @@ class ScheduledDraftTests(unittest.TestCase):
         self.assertEqual(self.deliver(self.path,publish=True),0)
         self.assertEqual(sum(c.args[1]=='sendPhoto' for c in self.api.call_args_list),1)
 
+    def test_morning_once_with_photo_private_sources_and_no_repost(self):
+        self.complete_story()
+        now = datetime(2026,12,24,0,5,tzinfo=timezone.utc)
+        self.row['published'] = now - timedelta(hours=8)
+        def reply(token, method, **kw):
+            if method == 'getMe':
+                return {'id':45}
+            if method == 'getChatMember':
+                return dict(status='administrator',can_post_messages=True)
+            if method == 'sendPhoto':
+                self.assertEqual(kw['chat_id'], '@agenttexh')
+                self.assertEqual(kw['photo'], self.row['photo'])
+                self.assertIn('Top Tech Morning Brief',kw['caption'])
+                self.assertIn('BBC Technology',kw['caption'])
+                self.assertNotIn('https:',kw['caption'])
+                return dict(message_id=11,photo=[{}])
+            self.assertEqual(method,'sendMessage')
+            self.assertEqual(kw['chat_id'],123)
+            self.assertEqual(kw['reply_markup']['inline_keyboard'][0][0]['url'],self.row['url'])
+            return dict(message_id=12)
+        self.api.side_effect=reply
+        with patch.object(agent,'utc_now',return_value=now):
+            self.assertEqual(self.deliver(self.path,publish=True),1)
+            self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.assertIn('morning:2026-12-24',agent.load_state(self.path))
+        self.assertEqual(sum(c.args[1]=='sendPhoto' for c in self.api.call_args_list),1)
+
+    def test_morning_time_and_security_exclusions(self):
+        self.complete_story()
+        now = datetime(2026,12,24,0,0,tzinfo=timezone.utc)
+        self.row['published'] = now - timedelta(hours=7)
+        self.verdict.update(kind='WARNING',kind_quote='P1')
+        for delta in (-1, 300, 0):
+            with patch.object(agent,'utc_now',return_value=now+timedelta(minutes=delta)):
+                self.assertEqual(self.deliver(self.path,publish=True),0)
+        self.assertEqual(self.model.call_count,2)
+        self.assertNotIn('morning:2026-12-24',agent.load_state(self.path))
+
+    def test_label_evidence(self):
+        active = 'The vulnerability is being actively exploited.'
+        action = 'Users should update their devices immediately.'
+        high = 'This is a high-severity vulnerability.'
+        negated = 'There is no evidence the vulnerability is actively exploited.'
+        row = dict(summary=' '.join([active,action,high,negated]))
+        def label(kind, quote, advice=action):
+            return agent.story_kind(row,dict(kind=kind,kind_quote=quote,impact_quote=advice),
+                                    'សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។')
+        self.assertEqual(label('CRITICAL',active),'CRITICAL')
+        self.assertEqual(label('CRITICAL',negated),'WARNING')
+        self.assertEqual(label('CRITICAL',active,high),'WARNING')
+        self.assertEqual(label('CRITICAL','Unrelated evidence.'),'NEWS')
+        self.assertEqual(label('HIGH',high),'HIGH')
+        self.assertEqual(label('HIGH',active),'WARNING')
+        self.assertEqual(label('WARNING',high),'WARNING')
+        self.assertEqual(label('GOOD',action),'GOOD')
+
+    def test_foss_thumbnail(self):
+        xml = b"""<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item>
+        <title>Open Source Android Apps for 2027</title>
+        <link>https://feed.itsfoss.com/link/24361/17575557/best-foss-android-apps-2026-27</link>
+        <pubDate>Wed, 23 Dec 2026 19:18:36 +0530</pubDate>
+        <media:content url="https://itsfoss.com/content/images/android.png"/>
+        </item></channel></rss>"""
+        row, = agent.dated_feed(xml,"It's FOSS")
+        self.assertEqual(row['photo'],'https://itsfoss.com/content/images/android.png')
+        self.assertEqual(row['url'],'https://itsfoss.com/best-foss-android-apps-2026-27')
+        self.assertFalse(agent.dated_feed(xml.replace(b'feed.itsfoss.com',b'example.com'),"It's FOSS"))
+
     def test_scheduled_public_skips_old_and_rejected(self):
+        now = datetime(2026,12,24,8,0,tzinfo=timezone.utc)
+        self.enterContext(patch.object(agent, 'utc_now', return_value=now))
+        self.row['published'] = now
         self.row['published'] -= timedelta(hours=4)
         self.assertEqual(self.deliver(self.path,publish=True),0)
         self.model.assert_not_called()
