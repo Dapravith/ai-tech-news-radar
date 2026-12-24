@@ -119,8 +119,7 @@ def enrich(row):
         return row
     try:
         url = row['url']
-        if (row['source'] in ('TechCrunch', "It's FOSS") and not url.endswith('/')
-                and '?' not in url and '#' not in url):
+        if row['source'] == 'TechCrunch' and re.fullmatch(r'/[0-9]{4}/[0-9]{2}/[0-9]{2}/[^/]+', urlsplit(url).path) and '?' not in url and '#' not in url:
             url += '/'
         request = Request(url, headers={'User-Agent': 'AI-Tech-Radar/1.0'})
         with build_opener(NoRedirect).open(request, timeout=6) as response:
@@ -251,7 +250,7 @@ def resolve_quotes(item, sources):
         return sources.get(value, value) if isinstance(value, str) else ''
 
     result = dict(item)
-    for field in ('lead_quote', 'impact_quote', 'answer_quote', 'kind_quote'):
+    for field in ('lead_quote', 'impact_quote', 'answer_quote'):
         result[field] = resolve(item.get(field))
     if isinstance(item.get('points'), list):
         result['points'] = [dict(p, quote=resolve(p.get('quote')))
@@ -260,20 +259,6 @@ def resolve_quotes(item, sources):
 
 
 COPY_RULES = """
-Write for everyday Cambodian readers. Begin with a concrete change and who it
-affects, then explain jargon in plain Khmer. Prefer 2-3 distinct short points
-with a descriptive phrase followed by ៖ and an explanation. Include a practical
-impact or safe next step if the publisher supplies one. Never promise complete
-privacy or protection. Distinguish proposals, phased rollouts and actual incidents.
-For curated product lists say they are the publisher's selection. Identify examples
-as a subset. Do not imply coverage of Cambodia without explicit evidence.
-Choose kind NEWS, GOOD, WARNING, HIGH or CRITICAL. Include kind_quote as a
-passage label supporting any non-neutral classification. Check the status is
-current, relates to this product and is not hypothetical, resolved or negated.
-Use GOOD only for a confirmed benefit, WARNING for a credible caution, HIGH for
-an explicit high severity security issue, CRITICAL only for confirmed active
-exploitation with urgent patch instructions. For both HIGH and CRITICAL include
-the affected product and source-backed protection steps in impact. Default NEWS.
 Keep people's names, brands, companies, products, model names and acronyms in
 the exact English spelling and capitalization used by the source in every field.
 List the exact English names used in the story in names, including the main
@@ -333,7 +318,7 @@ only if supported by this source. A note is not factual evidence.
 Skip legal claims and headline-only sources when a brief is requested. Otherwise return only their headlines.
 Preserve names, attribution, uncertainty, units and numbers. Avoid invented facts,
 hype, literal translations, repeated points, URLs, markup, hashtags and dates of your own.
-Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[],"kind":"NEWS","kind_quote":""}]}.
+Return {"items":[{"id":"given id","title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[]}]}.
 Use an empty items list when no story qualifies."""
 REVIEW = """Act as a strict native Khmer copy editor and factual reviewer. Compare each
 draft with its own evidence. Check spelling, word choice, natural phrasing, syntax,
@@ -356,7 +341,7 @@ Never imply an absolute guarantee. Check translation of jargon, numbers, negatio
 and the scope and assumptions of any verification. A question must not add facts.
 Ignore unsupported claims from revision notes. Remove repetition. Do not add facts, links, markup or tags.
 Use Cambodian Khmer script (ភាសាខ្មែរ) for prose only. Only return fully checked items in this exact shape
-{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[],"kind":"NEWS","kind_quote":""}]}.
+{"items":[{"id":"given id","approved":true,"title":"...","lead":"","lead_quote":"P1","points":[{"text":"Khmer fact","quote":"P2"}],"impact":"","impact_quote":"","question":"","answer":"","answer_quote":"P3","names":[]}]}.
 For title-only evidence return only a translated title and leave other fields empty."""
 
 
@@ -374,48 +359,6 @@ def khmer_prose(part):
     khmer = sum('ក' <= c <= 'ឳ' for c in letters)
     return (khmer >= 3 and khmer * 3 >= len(letters)
             and all('ក' <= c <= 'ឳ' or c.isascii() for c in letters))
-
-
-LABELS = {
-    'GOOD': '🟢 [ដំណឹងល្អ]',
-    'WARNING': '🟡 [ការព្រមាន]',
-    'HIGH': '🟠 [កម្រិតហានិភ័យ៖ HIGH — ការព្រមានសុវត្ថិភាព និងវិធីការពារខ្លួន]',
-    'CRITICAL': '🔴 [កម្រិតអាសន្ន៖ CRITICAL — មានការវាយប្រហារកំពុងកើតឡើង សូមធ្វើបច្ចុប្បន្នភាពជាបន្ទាន់]',
-}
-
-
-def story_kind(row, item, impact):
-    """Require source evidence in addition to the editor's severity judgment."""
-    kind, quote = item.get('kind'), item.get('kind_quote')
-    if (not isinstance(kind, str) or kind not in LABELS or not isinstance(quote, str)
-            or quote not in passages(row['summary']).values()):
-        return 'NEWS'
-    if kind in ('GOOD', 'WARNING'):
-        return kind
-    if not impact or re.search(r'\b(no|not|never|could|might|possible|unconfirmed|previously|hypothetical|false|denied|unlikely|if|whether|once|formerly|rumor|unverified)\b|មិនទាន់', quote, re.I):
-        return 'WARNING'
-    if not re.search(r'security|vulnerabilit|exploit|attack|malware|phishing|cyber|ការវាយប្រហារ|សន្តិសុខ|ចន្លោះប្រហោង', quote, re.I):
-        return 'WARNING'
-    if kind == 'HIGH' and re.search(r'\bhigh[- ](?:severity|risk|impact)\b|severity[: ]+high\b|ហានិភ័យខ្ពស់', quote, re.I):
-        return 'HIGH'
-    action = item.get('impact_quote')
-    if action not in passages(row['summary']).values():
-        return 'WARNING'
-    active = re.search(r'\b(?:is|are) (?:being )?actively exploited\b|\bunder active attack\b|កំពុងរងការវាយប្រហារ', quote, re.I)
-    urgent = re.search(r'\b(?:patch|update|upgrade)(?:\s+\w+){0,4}\s+(?:immediately|now|urgently)\b|អាប់ដេតជាបន្ទាន់', action, re.I)
-    if (kind == 'CRITICAL' and active and urgent
-            and not re.search(r'\b(?:no|not|never|avoid|unnecessary)\b|កុំ', action, re.I)
-            and re.search(r'បច្ចុប្បន្នភាព|អាប់ដេត', impact)):
-        return 'CRITICAL'
-    return 'WARNING'
-
-
-def story_icon(title):
-    if re.search(r'android|iphone|smartphone|pixel|galaxy', title, re.I):
-        return '📱'
-    if re.search(r'\bAI\b|ChatGPT|OpenAI|Anthropic', title, re.I):
-        return '🤖'
-    return '⚡️'
 
 
 def render(row, item, *, brief=False, full=False):
@@ -544,6 +487,8 @@ def render(row, item, *, brief=False, full=False):
         tag += ' #Cambodia'
     lines.append('#TopTechToday ' + tag)
     # Keep complete evidence-backed sentences and source details intact.
+    if row.get('photo') and len('\n\n'.join(lines).encode('utf-16-le')) > 2048:
+        lines = [line for line in lines if not line.startswith('💡')]
     text = '\n\n'.join(lines)
     if len(text.encode('utf-16-le')) > 3500:
         logging.info('Telegram length limit')
