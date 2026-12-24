@@ -361,6 +361,10 @@ class ScheduledDraftTests(unittest.TestCase):
         self.assertIsNone(agent.render(row, dict(self.verdict,title='សាម អាល់តម៉ែន ថ្លែងអំពី ChatGPT')))
         self.assertIn('Sam Altman',agent.render(row,dict(self.verdict,title='Sam Altman ថ្លែងអំពីការប្រើប្រាស់ ChatGPT')))
 
+    def test_us_abbreviation_keeps_subject_and_action_together(self):
+        sentence = 'Sam Altman asked the U.S. government to create an agency.'
+        self.assertEqual(agent.passages(sentence), {'P1': sentence})
+
     def test_wordpress_article(self):
         parser = agent.ArticleText()
         body = 'This is a complete article paragraph from a technology publisher.'
