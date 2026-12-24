@@ -210,7 +210,11 @@ def shortlist(articles, seen, now, window, topic='news', *, direct=False):
     for region in (LOCAL, GLOBAL):
         group = [r for r in pool if r['category'] == region]
         candidates.extend(select_stories(group, seen, now)[:3])
-    return sorted(candidates, key=lambda r: r['rank'], reverse=True)
+    # A local and a global headline can refer to the same normalized article.
+    unique = {}
+    for story in sorted(candidates, key=lambda row: row['rank'], reverse=True):
+        unique.setdefault(story['id'], story)
+    return list(unique.values())
 
 
 # Exact editorial corrections apply only to the matching publisher and headline.
@@ -299,7 +303,11 @@ def story_kind(row, item, impact):
     action = item.get('impact_quote')
     if action not in passages(row['summary']).values():
         return 'WARNING'
-    active = re.search(r'\b(?:is|are) (?:being )?actively exploited\b|\bunder active attack\b|កំពុងរងការវាយប្រហារ', quote, re.I)
+    # Escalate only direct statements, never a claim nested in a denial or question.
+    active = re.fullmatch(
+        r'(?:(?:the|this|these) )?(?:vulnerabilit(?:y|ies)|flaws?|systems?|devices?|CVE-\d{4}-\d+) '
+        r'(?:is|are) (?:being actively exploited|actively exploited|under active attack)[.!]?'
+        r'|(?:ប្រព័ន្ធ|ឧបករណ៍|កម្មវិធី)(?:នេះ|ទាំងនេះ)?កំពុងរងការវាយប្រហារ។?', quote.strip(), re.I)
     urgent = re.search(r'\b(?:patch|update|upgrade)(?:\s+\w+){0,4}\s+(?:immediately|now|urgently)\b|អាប់ដេតជាបន្ទាន់', action, re.I)
     if (kind == 'CRITICAL' and active and urgent
             and not re.search(r'\b(?:no|not|never|avoid|unnecessary)\b|កុំ', action, re.I)
@@ -533,18 +541,20 @@ def morning_brief(path, seen, articles, now, deliver):
         seen['morning-attempt'] = now.isoformat()
         save_state(path, seen, now)
         return
+    def record_brief():
+        seen[key] = now.isoformat()
+        for story in picks:
+            seen[story['id']] = seen[headline(story)] = seen[key]
+        save_state(path, seen, now)
+
     try:
         deliver(format_morning_brief(local, picks), picks)
     except RuntimeError as exc:
-        if str(exc) not in ('sendPhoto unavailable', 'sendMessage unavailable'):
-            raise
-        seen[key] = now.isoformat()
-        save_state(path, seen, now)
+        if str(exc) in ("sendPhoto unavailable", "sendMessage unavailable"):
+            record_brief()
+            logging.error("Morning delivery uncertain. Check channel before resending.")
         raise
-    seen[key] = now.isoformat()
-    for row in picks:
-        seen[row['id']] = seen[headline(row)] = now.isoformat()
-    save_state(path, seen, now)
+    record_brief()
     logging.info('Morning brief confirmed, %d stories', len(picks))
 
 

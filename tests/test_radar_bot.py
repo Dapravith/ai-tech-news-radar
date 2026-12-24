@@ -31,10 +31,10 @@ class TestBot(unittest.TestCase):
                 raise RuntimeError('unchanged message')
             self.closed = True
         if method == 'sendPhoto':
-            return dict(message_id=9, caption=kw['caption'],
+            return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=9, caption=kw['caption'],
                         photo=[dict(file_id='telegram-file', file_unique_id='image-A')])
         if method == 'sendMessage':
-            return dict(message_id=8, text=kw['text'])
+            return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=8, text=kw['text'])
         return {}
 
     def posts(self):

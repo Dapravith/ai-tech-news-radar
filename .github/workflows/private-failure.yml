@@ -30,19 +30,22 @@ jobs:
         run: |
           import json
           import os
+          import re
           from urllib.request import Request, urlopen
 
           token, chat = os.getenv("TOKEN"), os.getenv("CHAT")
           if not token or not chat:
               print("Private alert credentials unavailable")
               raise SystemExit(1 if os.getenv("REQUIRED") == "true" else 0)
+          if not re.fullmatch(r"[1-9][0-9]*", chat):
+              raise SystemExit("Failure alerts require a positive private user ID")
           run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
           payload = {"chat_id": chat, "text": os.environ["MESSAGE"] + run, "disable_web_page_preview": True}
           try:
               request = Request(f"https://api.telegram.org/bot{token}/sendMessage",
                                 data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
               with urlopen(request, timeout=20) as response:
-                  if not json.load(response).get("ok"):
+                  if json.load(response).get("ok") is not True:
                       raise ValueError("Telegram declined alert")
           except Exception:
               raise SystemExit("Unable to deliver private alert") from None

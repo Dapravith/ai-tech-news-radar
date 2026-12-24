@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from src.agent.memory import read_state, save_state
+from src.agent.memory import merge_history, read_state, save_state
 
 
 class DeliveryMemoryTests(TestCase):
@@ -28,3 +28,12 @@ class DeliveryMemoryTests(TestCase):
         with self.assertRaises(TypeError):
             save_state({"seen": object()}, self.path)
         self.assertEqual(read_state(self.path, "seen"), original)
+
+    def test_stale_replay_keeps_latest_delivery_across_timezones(self):
+        latest = "2026-12-24T02:00:00+00:00"
+        earlier = "2026-12-24T08:00:00+07:00"
+        current = {"__last_delivered_at__": latest, "shared": latest}
+        snapshot = {"__last_delivered_at__": earlier, "shared": earlier, "other": earlier}
+        expected = dict(current, other=earlier)
+        self.assertEqual(merge_history(current, snapshot), expected)
+        self.assertEqual(merge_history(snapshot, current), expected)

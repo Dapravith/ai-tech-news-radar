@@ -80,13 +80,17 @@ def telegram(token, method, **args):
         with urlopen(request, timeout=25) as response:
             result = json.load(response)
     except HTTPError as exc:
+        if exc.code >= 500 or exc.code == 408:
+            raise RuntimeError(f"{method} unavailable") from None
         if method == "sendPhoto" and exc.code == 400:
             raise PhotoRejected("Photo rejected") from None
         raise RuntimeError(f"{method} HTTP {exc.code}") from None
     except Exception:
         raise RuntimeError(f"{method} unavailable") from None
-    if not result.get("ok"):
+    if isinstance(result, dict) and result.get("ok") is False:
         raise RuntimeError(f"{method} rejected")
+    if not isinstance(result, dict) or result.get("ok") is not True or result.get("result") is None:
+        raise RuntimeError(f"{method} unavailable")
     return result["result"]
 
 

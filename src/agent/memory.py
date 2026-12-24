@@ -1,5 +1,6 @@
 """Local delivery history. Missing files start empty. Invalid files stop the run."""
 import json
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +23,18 @@ def save_state(state, path):
     temporary.replace(path)
 
 
+def merge_history(current, snapshot):
+    """A delayed runner must never move the last delivery backwards."""
+    merged = current.copy()
+    for key, value in snapshot.items():
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo is None:
+            raise ValueError("Delivery timestamps must include the timezone")
+        if key not in merged or stamp > datetime.fromisoformat(merged[key]):
+            merged[key] = value
+    return merged
+
+
 if __name__ == "__main__":
     # The two daily reports store flat maps of story IDs to timestamps.
     import argparse
@@ -34,4 +47,4 @@ if __name__ == "__main__":
     destination = ROOT / "state" / snapshot.name
     if not destination.is_file() or not snapshot.is_file():
         parser.error("Both delivery histories must exist")
-    save_state(read_state(destination) | read_state(snapshot), destination)
+    save_state(merge_history(read_state(destination), read_state(snapshot)), destination)

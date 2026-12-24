@@ -57,6 +57,16 @@ class Bot:
     def api(self, method, **args):
         return telegram(self.token, method, **args)
 
+    def send_public(self, method, **args):
+        result = self.api(method, chat_id=CHANNEL, **args)
+        message_id = result.get("message_id") if isinstance(result, dict) else None
+        chat = result.get("chat") if isinstance(result, dict) else None
+        if (type(message_id) is not int or message_id <= 0 or not isinstance(chat, dict)
+                or chat.get("type") != "channel"
+                or str(chat.get("username", "")).casefold() != CHANNEL[1:].casefold()):
+            raise RuntimeError(f"{method} unavailable")
+        return result
+
     def can_post(self):
         try:
             member = self.api("getChatMember", chat_id=CHANNEL, user_id=self.identity["id"])
@@ -104,12 +114,12 @@ class Bot:
         sent = None
         if photo and fits_caption(text):
             try:
-                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=photo, caption=text,
+                sent = self.send_public("sendPhoto", photo=photo, caption=text,
                                 caption_entities=bold_sections(text))
             except PhotoRejected:
                 logging.warning("Telegram rejected the article image, sending text only")
         if sent is None:
-            sent = self.api("sendMessage", chat_id=CHANNEL, text=text, entities=bold_sections(text),
+            sent = self.send_public("sendMessage", text=text, entities=bold_sections(text),
                             link_preview_options={"is_disabled": True})
         self.drafts += 1
         logging.info("Channel post confirmed, photo=%s", bool(sent.get("photo")))
@@ -231,9 +241,9 @@ class Bot:
                      reply_markup={"inline_keyboard": []}, link_preview_options={"is_disabled": True})
         try:
             if media:
-                sent = self.api("sendPhoto", chat_id=CHANNEL, photo=image["file_id"], caption=text, **({"caption_entities": bold_sections(text)} if bold_sections(text) else {}))
+                sent = self.send_public("sendPhoto", photo=image["file_id"], caption=text, **({"caption_entities": bold_sections(text)} if bold_sections(text) else {}))
             else:
-                sent = self.api("sendMessage", chat_id=CHANNEL, text=text, entities=bold_sections(text),
+                sent = self.send_public("sendMessage", text=text, entities=bold_sections(text),
                                 link_preview_options={"is_disabled": True})
         except RuntimeError:
             self.private("Delivery uncertain. Check the channel before requesting another draft.")
