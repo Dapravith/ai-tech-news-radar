@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cloud-scheduled public tech news monitor, with optional free AI summarization."""
+"""Cloud-scheduled public tech news monitor, with optional AI summarization."""
 from __future__ import annotations
 
 import difflib
@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 import xml.etree.ElementTree as ET
 
-from src.models.openrouter import complete
+from src.models.openrouter import complete, selected_model
 from src.prompts.digest import SUMMARY
 
 from src.tools.sources import fetch_sources, load_data
@@ -227,7 +227,7 @@ def ai_summarize(items: list[dict]) -> list[dict]:
                  for item in items[:18]]
     try:
         candidates = complete(SUMMARY, json.dumps(presented, ensure_ascii=False),
-                              key=key, model="openrouter/free", max_tokens=700,
+                              key=key, model=selected_model("RADAR_DIGEST_MODEL", "free"), max_tokens=700,
                               temperature=0.2, timeout=45, title="AI Tech Radar")
         by_id = {i['id']: i for i in items}
         selected, used = [], set()
@@ -243,13 +243,13 @@ def ai_summarize(items: list[dict]) -> list[dict]:
             if len(selected) == 5:
                 break
         if len(selected) >= 2:
-            logging.info('Free AI refinement successful: %d stories', len(selected))
+            logging.info('AI refinement successful: %d stories', len(selected))
             return balanced_sources(
                 selected + [i for i in items if i['id'] not in used], len(selected)
             )
         logging.warning('AI returned insufficient usable IDs, using deterministic fallback')
     except Exception as exc:
-        logging.warning('Free model unavailable (%s); falling back to deterministic digest', exc)
+        logging.warning('Summary model unavailable (%s), using deterministic digest', type(exc).__name__)
     return balanced_sources(items, 5)
 
 

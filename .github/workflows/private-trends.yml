@@ -43,6 +43,7 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ github.event_name == 'push' && secrets.OPENROUTER_API_KEY || '' }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+          RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
 
   deliver:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
@@ -75,6 +76,7 @@ jobs:
         id: drafts
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+          RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -124,4 +126,5 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
+          RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
         run: python -m src.api.radar_bot

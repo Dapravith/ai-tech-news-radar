@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 from src.agent import cambodia_brief
 from src.agent import news_radar
 from src.agent import trending_radar
-from src.models.openrouter import complete
+from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import TRANSLATE
 from src.tools import visual_sources
 from src.tools.visual_quality import (apply_approved_copy, approval_for_slot,
@@ -251,7 +251,7 @@ def apply_khmer_translation(items: list[dict]) -> None:
     } for i in missing]
     try:
         decoded = complete(TRANSLATE, json.dumps(records, ensure_ascii=False), key=key,
-                           model=os.getenv("VISUAL_TRANSLATION_MODEL", "openrouter/free"),
+                           model=selected_model("VISUAL_TRANSLATION_MODEL", "free"),
                            max_tokens=1500, title="AI Tech Radar Khmer")
         by_id = {i["id"]: i for i in missing}
         for translated in decoded:

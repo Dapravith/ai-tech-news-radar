@@ -21,6 +21,22 @@ Run commands from the repository root. GitHub Actions runs Python modules with `
 | Connect to OpenRouter | `src/models/openrouter.py` |
 | Read and save delivery history | `src/agent/memory.py`, `state/` |
 
+### Choose AI models
+
+In [GitHub Actions variables](https://github.com/Dapravith/ai-tech-news-radar/settings/variables/actions), set only the roles you want to change. Leave `OPENROUTER_API_KEY` in Actions secrets. Each role accepts a preset or a full OpenRouter model ID.
+
+| Repository variable | Job | Default | Example |
+| --- | --- | --- | --- |
+| `RADAR_MODEL` | Khmer drafts and Telegram commands | `chatgpt` | `gemini` |
+| `RADAR_REVIEW_MODEL` | Khmer proofreading and evidence review | Same as writer | `claude` |
+| `RADAR_DIGEST_MODEL` | Three-hour tech summary | `free` | `chatgpt` |
+| `VISUAL_TRANSLATION_MODEL` | Poster translation | `free` | `gemini` |
+
+Presets map to [Claude Sonnet 4.6](https://openrouter.ai/anthropic/claude-sonnet-4.6) (`claude`), [GPT-4.1 Mini](https://openrouter.ai/openai/gpt-4.1-mini) (`chatgpt`), [Gemini 3.5 Flash](https://openrouter.ai/google/gemini-3.5-flash) (`gemini`) and `openrouter/free`.
+These are API calls through OpenRouter. Claude Code and ChatGPT sign-ins are unnecessary. Check pricing and provider access before changing a role.
+
+The examples are optional. Selecting a different reviewer keeps two passes per batch. Both providers receive article evidence. A failed review blocks publication. Blank variables restore the defaults. Test locally without Telegram publishing using `RADAR_MODEL=gemini RADAR_REVIEW_MODEL=claude python -m src.agent.private_trends`. This preview can consume credits if a key is configured.
+
 ### Scheduled Khmer technology news
 
 GitHub Actions checks for new articles every five minutes. Runs can start late.
