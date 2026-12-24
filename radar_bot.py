@@ -83,9 +83,23 @@ class Bot:
         ]
         self.private(text, entities=bold_sections(text), reply_markup={"inline_keyboard": keyboard})
 
-    def publish(self, text, photo, url):
+    def morning(self, text, picks):
+        if not picks or not all(trusted_link(r['url'], r['source']) for r in picks):
+            raise RuntimeError("Missing trusted morning sources")
+        # Only a single-story edition has an unambiguous cover photo.
+        photo = picks[0].get('photo') if len(picks) == 1 else None
+        sent = self.send_channel(text, photo)
+        buttons = [[dict(text=r['source'], url=r['url'])] for r in picks]
+        buttons.append([dict(text="📣 មើលការផ្សាយ", url=f"https://t.me/{CHANNEL[1:]}/{sent['message_id']}")])
+        try:
+            self.private(text, entities=bold_sections(text), reply_markup={"inline_keyboard": buttons})
+        except RuntimeError:
+            self.receipt_failed = True
+            logging.error("Morning brief accepted but owner receipt failed")
+
+    def send_channel(self, text, photo):
         """Send a reviewed scheduled item once. Never retry after an ambiguous response."""
-        if not trusted_link(url) or not self.can_post():
+        if not self.can_post():
             raise RuntimeError("Untrusted article or missing posting permission")
         sent = None
         if photo and fits_caption(text):
@@ -99,6 +113,12 @@ class Bot:
                             link_preview_options={"is_disabled": True})
         self.drafts += 1
         logging.info("Channel post confirmed, photo=%s", bool(sent.get("photo")))
+        return sent
+
+    def publish(self, text, photo, url):
+        if not trusted_link(url):
+            raise RuntimeError("Untrusted article")
+        sent = self.send_channel(text, photo)
         try:
             self.receipt(sent["message_id"], bool(sent.get("photo")), url, text)
         except RuntimeError:
