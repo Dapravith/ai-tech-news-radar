@@ -226,7 +226,7 @@ TERMS = {
 
 
 def passages(summary):
-    blocks = re.split(r'(?<=[.!?។])\s+', summary)
+    blocks = re.split(r'(?<!\b[A-Za-z]\.[A-Za-z]\.)(?<=[.!?។])\s+', summary)
     return {f'P{i}': block for i, block in enumerate(blocks, 1) if len(block.strip()) >= 15}
 
 
