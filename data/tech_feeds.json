@@ -1,0 +1,11 @@
+{
+  "OpenAI News": "https://openai.com/news/rss.xml",
+  "Google AI Blog": "https://blog.google/innovation-and-ai/technology/ai/rss/",
+  "Hugging Face": "https://huggingface.co/blog/feed.xml",
+  "GitHub Blog": "https://github.blog/feed/",
+  "UK NCSC News": "https://www.ncsc.gov.uk/api/1/services/v1/news-rss-feed.xml",
+  "Spring Blog": "https://spring.io/blog.atom",
+  "Cloudflare Blog": "https://blog.cloudflare.com/rss/",
+  "Kubernetes Blog": "https://kubernetes.io/feed.xml",
+  "Python Blog": "https://blog.python.org/rss.xml"
+}

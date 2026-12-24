@@ -9,10 +9,8 @@ on:
       - 'infra/**'
       - 'deploy/**'
       - 'tests/**'
-      - 'news_radar.py'
-      - 'cambodia_brief.py'
-      - 'trending_radar.py'
-      - 'channel_digest.py'
+      - 'src/**'
+      - 'data/**'
       - '.github/workflows/shadow-platform-ci.yml'
   push:
     branches: [main]
@@ -101,4 +99,4 @@ jobs:
         run: |
           docker run --rm --network none --read-only \
             --tmpfs /app/out:uid=10001,gid=10001 \
-            radar-shadow:ci -c "import news_radar, trending_radar, channel_digest, cambodia_brief; print('Modules import cleanly')"
+            radar-shadow:ci -c "from src.agent import news_radar, trending_radar, channel_digest, cambodia_brief; print('Modules import cleanly')"

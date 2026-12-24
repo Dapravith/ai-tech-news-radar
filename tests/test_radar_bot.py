@@ -2,7 +2,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-import radar_bot as r
+from src.api import radar_bot as r
 
 
 class TestBot(unittest.TestCase):
@@ -31,10 +31,10 @@ class TestBot(unittest.TestCase):
                 raise RuntimeError('unchanged message')
             self.closed = True
         if method == 'sendPhoto':
-            return dict(message_id=9, caption=kw['caption'],
+            return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=9, caption=kw['caption'],
                         photo=[dict(file_id='telegram-file', file_unique_id='image-A')])
         if method == 'sendMessage':
-            return dict(message_id=8, text=kw['text'])
+            return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=8, text=kw['text'])
         return {}
 
     def posts(self):
@@ -178,7 +178,7 @@ class TestBot(unittest.TestCase):
         self.assertFalse(self.posts())
 
     def test_image_selection(self):
-        from private_trends import dated_feed
+        from src.agent.private_trends import dated_feed
         raw = b"""<rss><channel><item><title>AI</title><link>https://www.theguardian.com/a</link>
         <pubDate>2026-12-21T20:00:00Z</pubDate>
         <content width="720" url="https://i.guim.co.uk/a.jpg"/>
@@ -191,7 +191,7 @@ class TestBot(unittest.TestCase):
         self.assertEqual([x['photo'] for x in rows], ['https://i.guim.co.uk/a.jpg',None])
 
     def test_private_image_fallback(self):
-        from news_media import private_photo, PhotoRejected
+        from src.api.media import private_photo, PhotoRejected
         from unittest.mock import Mock
         api = Mock(side_effect=PhotoRejected)
         self.assertIsNone(private_photo(api, 123, 'photo', 'ក'*1025))
@@ -272,5 +272,5 @@ class TestBot(unittest.TestCase):
         self.assertFalse(self.posts())
 
     def test_bold_utf16(self):
-        from news_media import bold_sections
+        from src.api.media import bold_sections
         self.assertEqual(bold_sections("⚡ A\n\n📌 ABC")[-1],dict(type='bold',offset=5,length=6))

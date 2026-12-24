@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import private_trends as agent
-import radar_bot
+from src.agent import private_trends as agent
+from src.api import radar_bot
 
 
 class PrivateAgentTests(unittest.TestCase):
@@ -151,6 +151,17 @@ class PrivateAgentTests(unittest.TestCase):
             self.assertIsNone(radar_bot.report('cambodia', True))
             self.assertIn(self.item['title'], radar_bot.report('tech', True)['text'])
 
+    def test_repeated_url_keeps_its_own_date_photo_and_excerpt(self):
+        entries = [f"""<item><title>Update {day}</title><link>https://www.bbc.com/a</link>
+            <published>2026-12-{day}T12:00:00Z</published><description>Report {day}</description>
+            <thumbnail url="https://ichef.bbci.co.uk/{day}.jpg"/></item>""" for day in (21, 22)]
+        rows = agent.dated_feed(("<rss>" + "".join(entries) + "</rss>").encode(), "BBC Technology")
+        self.assertEqual(len(rows), 2)
+        for day, row in zip((21, 22), rows):
+            self.assertEqual(row["published"].day, day)
+            self.assertEqual(row["photo"], f"https://ichef.bbci.co.uk/{day}.jpg")
+            self.assertEqual(row["summary"], f"Report {day}")
+
     def test_original_date(self):
         raw = b'<rss><item><title>AI news</title><link>https://www.bbc.com/a</link><updated>2026-12-23T11:00:00Z</updated></item></rss>'
         self.assertEqual(agent.dated_feed(raw, "BBC Technology"), [])
@@ -190,7 +201,7 @@ class PrivateAgentTests(unittest.TestCase):
 
 class ScheduledDraftTests(unittest.TestCase):
     def setUp(self):
-        import scheduled_reviews
+        from src.agent import scheduled_reviews
         self.deliver = scheduled_reviews.deliver
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -374,6 +385,48 @@ class ScheduledDraftTests(unittest.TestCase):
         parser.feed('<div class="entry-content wp-block-post-content"><div></div><p>'+body+'</p></div><p>'+body+'</p>')
         self.assertEqual(parser.paragraphs,[body])
 
+    def test_one_article_across_two_regions(self):
+        other = dict(self.row, title="AI software launches in Cambodia")
+        rows = agent.shortlist([self.row, other], {}, agent.utc_now(), agent.WINDOW, direct=True)
+        self.assertEqual([row["url"] for row in rows], [self.row["url"]])
+
+    def test_ambiguous_send_is_never_replayed_or_confirmed(self):
+        self.complete_story()
+        admin = dict(status="administrator", can_post_messages=True)
+        for result in (None, {}, dict(message_id=0), dict(message_id=1, chat=dict(type="channel", username="other")),
+                       RuntimeError("sendPhoto unavailable")):
+            with self.subTest(result=result), patch.object(radar_bot.logging, "info") as logs:
+                self.path.unlink(missing_ok=True)
+                self.api.reset_mock()
+                self.api.side_effect = [dict(id=45), admin, result, dict(id=45)]
+                with self.assertRaisesRegex(RuntimeError, "sendPhoto unavailable"):
+                    self.deliver(self.path, publish=True)
+                self.assertEqual(self.deliver(self.path, publish=True), 0)
+                self.assertEqual([call.args[1] for call in self.api.call_args_list],
+                                 ["getMe", "getChatMember", "sendPhoto", "getMe"])
+                self.assertFalse(any("Channel post confirmed" in call.args[0] for call in logs.call_args_list))
+
+    def test_uncertain_morning_records_stories_without_confirmation(self):
+        self.complete_story()
+        now = datetime(2026, 12, 24, 0, 5, tzinfo=timezone.utc)
+        self.row["published"] = now - timedelta(hours=8)
+        self.api.side_effect = [dict(id=45), dict(status="administrator", can_post_messages=True),
+                                None, dict(id=45)]
+        with patch.object(agent, "utc_now", return_value=now):
+            with self.assertRaisesRegex(RuntimeError, "sendPhoto unavailable"):
+                self.deliver(self.path, publish=True)
+            self.assertEqual(self.deliver(self.path, publish=True), 0)
+        self.assertIn(agent.headline(self.row), agent.load_state(self.path))
+
+    def test_indirect_exploitation_claims_are_not_critical(self):
+        advice = "Users should update their devices immediately."
+        for quote in ("Experts doubt the vulnerability is actively exploited.",
+                      "Researchers haven’t confirmed the vulnerability is actively exploited.",
+                      "Reports that the vulnerability is actively exploited are incorrect."):
+            item = dict(kind="CRITICAL", kind_quote=quote, impact_quote=advice)
+            self.assertEqual(agent.story_kind(dict(summary=quote + " " + advice), item,
+                                              "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"), "WARNING")
+
     def test_scheduled_publish_after_review(self):
         self.complete_story()
         def api(token, method, **kwargs):
@@ -386,7 +439,7 @@ class ScheduledDraftTests(unittest.TestCase):
                 self.assertEqual(self.model.call_count,2)
                 self.assertEqual(kwargs['chat_id'],'@agenttexh')
                 self.assertNotIn('reply_markup',kwargs)
-                return dict(message_id=999, photo=[{}])
+                return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=999, photo=[{}])
             if method == 'sendMessage':
                 self.assertEqual(kwargs['chat_id'],123)
                 self.assertTrue(kwargs['reply_markup']['inline_keyboard'][1][0]['callback_data'].startswith('revise:'))
@@ -412,7 +465,7 @@ class ScheduledDraftTests(unittest.TestCase):
                 self.assertIn('Top Tech Morning Brief',kw['caption'])
                 self.assertIn('BBC Technology',kw['caption'])
                 self.assertNotIn('https:',kw['caption'])
-                return dict(message_id=11,photo=[{}])
+                return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=11,photo=[{}])
             self.assertEqual(method,'sendMessage')
             self.assertEqual(kw['chat_id'],123)
             self.assertEqual(kw['reply_markup']['inline_keyboard'][0][0]['url'],self.row['url'])

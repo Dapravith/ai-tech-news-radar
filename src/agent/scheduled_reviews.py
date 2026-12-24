@@ -4,8 +4,8 @@ import logging
 import os
 from pathlib import Path
 
-from private_trends import run
-from radar_bot import Bot
+from src.agent.private_trends import run
+from src.api.radar_bot import Bot
 
 
 def deliver(path, *, publish=False):

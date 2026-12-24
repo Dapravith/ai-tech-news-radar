@@ -3,7 +3,7 @@ name: Private trending agent
 on:
   push:
     branches: [main]
-    paths: ['private_trends.py', 'scheduled_reviews.py']
+    paths: ['src/agent/private_trends.py', 'src/agent/scheduled_reviews.py']
   schedule:
     - cron: '2-57/5 * * * *'
   workflow_dispatch:
@@ -14,10 +14,12 @@ on:
         default: false
   pull_request:
     paths:
-      - private_trends.py
-      - scheduled_reviews.py
-      - news_media.py
-      - radar_bot.py
+      - src/agent/private_trends.py
+      - src/agent/scheduled_reviews.py
+      - src/api/media.py
+      - src/prompts/khmer.py
+      - src/models/openrouter.py
+      - src/api/radar_bot.py
       - tests/test_private_trends.py
       - .github/workflows/private-trends.yml
 
@@ -37,7 +39,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
-      - run: python private_trends.py
+      - run: python -m src.agent.private_trends
         env:
           OPENROUTER_API_KEY: ${{ github.event_name == 'push' && secrets.OPENROUTER_API_KEY || '' }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
@@ -79,9 +81,9 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
-            python scheduled_reviews.py --state "$STATE" --publish
+            python -m src.agent.scheduled_reviews --state "$STATE" --publish
           else
-            python scheduled_reviews.py --state "$STATE"
+            python -m src.agent.scheduled_reviews --state "$STATE"
           fi
       - name: Persist delivery hashes and rejected shortlist fingerprints
         if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
@@ -122,4 +124,4 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
-        run: python radar_bot.py
+        run: python -m src.api.radar_bot

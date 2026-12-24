@@ -6,7 +6,6 @@ The ranking is a *newsworthiness proxy*, not measured social virality.
 """
 from __future__ import annotations
 
-import argparse
 import difflib
 import hashlib
 import html
@@ -16,11 +15,13 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote_plus
 
-from news_radar import TZ_KH, clean, fetch_feed, normalize_url, parse_datetime, report_timestamp, send_telegram
+from src.agent.news_radar import TZ_KH, clean, fetch_feed, normalize_url, parse_datetime, report_timestamp, send_telegram
 
-ROOT = Path(__file__).resolve().parent
+from src.tools.sources import fetch_sources, load_data
+from src.tools.cli import report_parser
+from src.agent.memory import ROOT, read_state
+
 STATE_FILE = ROOT / "state" / "trending_seen.json"
 LAST_REPORT_KEY = "__last_delivered_at__"
 TECH_STATE_FILE = ROOT / "state" / "seen.json"
@@ -28,51 +29,7 @@ OUTPUT_FILE = ROOT / "out" / "trending_latest.txt"
 MAX_STORIES = 7
 FRESHNESS = timedelta(hours=36)
 
-GOOGLE_TOPIC = "https://news.google.com/rss/headlines/section/topic/"
-US_LOCALE = "?hl=en-US&gl=US&ceid=US:en"
-CAMBODIA_SEARCH = (
-    "https://news.google.com/rss/search?q="
-    + quote_plus("Cambodia when:1d")
-    + "&hl=en-US&gl=US&ceid=US:en"
-)
-
-# Every category has at least one publicly accessible RSS source.
-# Google News entries link to an aggregator page, not necessarily a publisher URL.
-FEEDS: dict[str, list[tuple[str, str]]] = {
-    "World": [
-        ("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml"),
-        ("The Guardian World", "https://www.theguardian.com/world/rss"),
-        ("Deutsche Welle World", "https://rss.dw.com/xml/rss-en-all"),
-        ("Google News World", GOOGLE_TOPIC + "WORLD" + US_LOCALE),
-    ],
-    "Cambodia": [
-        ("Google News Cambodia", CAMBODIA_SEARCH),
-    ],
-    "Technology": [
-        ("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml"),
-        ("GitHub Blog", "https://github.blog/feed/"),
-        ("Google News Technology", GOOGLE_TOPIC + "TECHNOLOGY" + US_LOCALE),
-    ],
-    "Business": [
-        ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml"),
-        ("The Guardian Business", "https://www.theguardian.com/business/rss"),
-        ("Google News Business", GOOGLE_TOPIC + "BUSINESS" + US_LOCALE),
-    ],
-    "Science": [
-        ("BBC Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
-        ("The Guardian Science", "https://www.theguardian.com/science/rss"),
-        ("Google News Science", GOOGLE_TOPIC + "SCIENCE" + US_LOCALE),
-    ],
-    "Sports": [
-        ("BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml"),
-        ("Google News Sports", GOOGLE_TOPIC + "SPORTS" + US_LOCALE),
-    ],
-    "Culture": [
-        ("BBC Culture", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"),
-        ("The Guardian Culture", "https://www.theguardian.com/culture/rss"),
-        ("Google News Culture", GOOGLE_TOPIC + "ENTERTAINMENT" + US_LOCALE),
-    ],
-}
+FEEDS = {topic: list(feeds.items()) for topic, feeds in load_data("trending_feeds.json").items()}
 CATEGORIES = tuple(FEEDS)
 
 # Google News aggregates many domains, including SEO spam and misleading
@@ -103,12 +60,8 @@ SIGNIFICANCE_TERMS = (
 
 
 def load_state(path: Path) -> dict[str, str]:
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(state, dict) or not all(isinstance(k, str) and isinstance(v, str)
-                                               for k, v in state.items()):
+    state = read_state(path)
+    if not all(isinstance(value, str) for value in state.values()):
         raise ValueError(f"Invalid delivery-state format in {path}")
     return state
 
@@ -273,11 +226,8 @@ def render_report(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Daily trending intelligence")
-    parser.add_argument("--test-mode", action="store_true", help="Post test report without changing state")
-    parser.add_argument("--dry-run", action="store_true", help="Print report, do not post or change state")
+    parser = report_parser(__doc__)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     now = utc_now()
     seen = load_state(STATE_FILE)
     # A delayed scheduled backup must not send another briefing simply because
@@ -294,15 +244,12 @@ def main() -> int:
     failed: list[str] = []
     available: set[str] = set()
     for category, sources in FEEDS.items():
-        for name, url in sources:
-            try:
-                fetched = fetch_feed(name, url)
-                available.add(category)
-                articles.extend(dict(item, category=category) for item in fetched)
-                logging.info("%s / %s: %d entries", category, name, len(fetched))
-            except Exception as exc:
-                failed.append(name)
-                logging.warning("%s / %s unavailable: %s", category, name, exc)
+        batches, failures = fetch_sources(sources, fetch_feed)
+        failed.extend(failures)
+        if batches:
+            available.add(category)
+        for batch in batches.values():
+            articles.extend(dict(item, category=category) for item in batch)
     if not available:
         logging.error("All trending feeds unavailable; no channel post")
         return 1

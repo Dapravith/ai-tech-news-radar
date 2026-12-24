@@ -12,7 +12,7 @@ import unicodedata
 
 from PIL import Image, ImageDraw, ImageFont, features
 from fontTools.ttLib import TTFont
-from visual_quality import normalize_visual_text
+from src.tools.visual_quality import normalize_visual_text
 
 SIZE = (1080, 1350)
 BG = (11, 17, 39)

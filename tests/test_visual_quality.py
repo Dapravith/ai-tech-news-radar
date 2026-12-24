@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-import visual_news as news
-import visual_quality as quality
+from src.agent import visual_news as news
+from src.tools import visual_quality as quality
 
 
 class CopyValidationTests(unittest.TestCase):

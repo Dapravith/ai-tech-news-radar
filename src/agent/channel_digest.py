@@ -6,7 +6,6 @@ metadata; all third-party text is treated as untrusted data.
 """
 from __future__ import annotations
 
-import argparse
 from datetime import datetime, timedelta, timezone
 import html
 import json
@@ -16,13 +15,16 @@ from pathlib import Path
 import re
 from typing import Any
 
-from news_radar import (
+from src.agent.news_radar import (
     TZ_KH, clean, fetch_feed, make_id, normalize_url, report_timestamp,
     send_telegram, similar_headline,
 )
 
-ROOT = Path(__file__).resolve().parent
-CONFIG_PATH = ROOT / "config" / "channels.json"
+from src.tools.sources import fetch_sources
+from src.tools.cli import report_parser
+from src.agent.memory import ROOT, read_state as load_state, save_state as write_state
+
+CONFIG_PATH = ROOT / "data" / "channels.json"
 STATE_PATH = ROOT / "state" / "channel_seen.json"
 OUT_DIR = ROOT / "out"
 MAX_MESSAGE = 3800
@@ -43,23 +45,6 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
         if not isinstance(channel.get("topics"), dict) or not channel["topics"]:
             raise ValueError(f"No categories configured for {key}")
     return config
-
-
-def load_state(path: Path = STATE_PATH) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(data, dict):
-        raise ValueError("Invalid channel delivery-state JSON")
-    return data
-
-
-def write_state(state: dict, path: Path = STATE_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
 
 
 def merge_state(current: dict, newly_delivered: dict) -> dict:
@@ -207,14 +192,8 @@ def run(config: dict, state_path: Path, *, dry_run: bool,
     ):
         logging.info("All channel digests already delivered on %s ICT", local_date)
         return 0
-    fetched, failed = {}, []
-    for feed in config["feeds"]:
-        try:
-            fetched[feed["name"]] = fetch_feed(feed["name"], feed["url"])
-            logging.info("%s: %d entries", feed["name"], len(fetched[feed["name"]]))
-        except Exception as exc:
-            failed.append(feed["name"])
-            logging.warning("Feed unavailable: %s (%s)", feed["name"], type(exc).__name__)
+    sources = [(feed["name"], feed["url"]) for feed in config["feeds"]]
+    fetched, failed = fetch_sources(sources, fetch_feed)
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     errors = []
@@ -277,15 +256,8 @@ def run(config: dict, state_path: Path, *, dry_run: bool,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Render without sending or writing state")
-    parser.add_argument("--test-mode", action="store_true",
-                        help="Allow older/repeated articles; do not write state")
-    parser.add_argument("--merge-state", metavar="SNAPSHOT",
-                        help="Merge a delivered-state snapshot into the working state")
+    parser = report_parser(__doc__, merge=True)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if args.merge_state:
         write_state(merge_state(load_state(STATE_PATH),
                                 load_state(Path(args.merge_state))), STATE_PATH)

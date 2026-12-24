@@ -4,7 +4,7 @@ on:
   schedule:
     # GitHub cron is UTC; Cambodia is UTC+7 year-round.
     # First delivery near 08:00 ICT; second run recovers late/missed starts.
-    # channel_digest.py records per-channel delivery by Cambodia calendar day.
+    # src/agent/channel_digest.py records per-channel delivery by Cambodia calendar day.
     - cron: '11 1 * * *'
     - cron: '41 1 * * *'
   workflow_dispatch:
@@ -21,17 +21,17 @@ on:
         default: false
   pull_request:
     paths:
-      - 'channel_digest.py'
-      - 'news_radar.py'
-      - 'config/channels.json'
+      - 'src/agent/channel_digest.py'
+      - 'src/agent/news_radar.py'
+      - 'data/channels.json'
       - 'tests/**'
       - '.github/workflows/channel-digests.yml'
   push:
     branches: [main]
     paths:
-      - 'channel_digest.py'
-      - 'news_radar.py'
-      - 'config/channels.json'
+      - 'src/agent/channel_digest.py'
+      - 'src/agent/news_radar.py'
+      - 'data/channels.json'
       - 'tests/**'
       - '.github/workflows/channel-digests.yml'
 
@@ -65,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Smoke test real RSS feeds without publishing
-        run: python channel_digest.py --dry-run --test-mode
+        run: python -m src.agent.channel_digest --dry-run --test-mode
       - name: Upload independent channel previews
         if: ${{ success() }}
         uses: actions/upload-artifact@v6
@@ -103,7 +103,7 @@ jobs:
           args=()
           if [ "$TEST_MODE" = 'true' ]; then args+=(--test-mode); fi
           if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
-          python channel_digest.py "${args[@]}"
+          python -m src.agent.channel_digest "${args[@]}"
       - name: Save digest previews
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
@@ -115,65 +115,14 @@ jobs:
       - name: Persist successful channel deliveries (even after partial failure)
         if: ${{ (success() || failure()) && steps.delivery.outcome != 'skipped' && env.TEST_MODE != 'true' && env.DRY_RUN != 'true' }}
         shell: bash
-        run: |
-          set -euo pipefail
-          snapshot="$RUNNER_TEMP/channel-seen.json"
-          cp state/channel_seen.json "$snapshot"
-          git config user.name "ai-tech-radar[bot]"
-          git config user.email "ai-tech-radar[bot]@users.noreply.github.com"
-
-          for attempt in 1 2 3; do
-            git fetch --no-tags origin main
-            git reset --hard origin/main
-            python channel_digest.py --merge-state "$snapshot"
-            git add state/channel_seen.json
-            if git diff --cached --quiet; then
-              echo 'Delivery state already recorded'
-              exit 0
-            fi
-            git commit -m "chore: remember per-channel deliveries [skip ci]"
-            if git push origin HEAD:main; then
-              echo 'Per-channel delivery state saved'
-              exit 0
-            fi
-            echo "::warning::State push conflict, retrying ($attempt/3)"
-            sleep "$attempt"
-          done
-          echo '::error::Telegram may have posted, but state was not persisted'
-          exit 1
+        run: bash scripts/persist_delivery.sh channel_seen.json channel_digest
 
   notify-failure:
     if: ${{ always() && needs.publish.result == 'failure' }}
     needs: [publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-    steps:
-      - name: Send private failure alert when configured
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from urllib.request import Request, urlopen
-          token = os.getenv('TELEGRAM_BOT_TOKEN', '')
-          chat = os.getenv('TELEGRAM_CHAT_ID', '')
-          if not token or not chat:
-              print('Private alert not configured; inspect workflow logs')
-              raise SystemExit(0)
-          run = (f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
-                 f"/actions/runs/{os.environ['GITHUB_RUN_ID']}")
-          payload = json.dumps({'chat_id': chat,
-                                'text': '🔴 TWO-CHANNEL NEWS DIGEST FAILED\n' + run,
-                                'disable_web_page_preview': True}).encode('utf-8')
-          request = Request('https://api.telegram.org/bot' + token + '/sendMessage',
-                            data=payload, headers={'Content-Type': 'application/json'},
-                            method='POST')
-          try:
-              with urlopen(request, timeout=20) as response:
-                  if not json.load(response).get('ok'):
-                      raise ValueError('Telegram declined alert')
-          except Exception:
-              raise SystemExit('Unable to send private failure alert') from None
-          PY
+    uses: ./.github/workflows/private-failure.yml
+    with:
+      message: "🔴 TWO-CHANNEL NEWS DIGEST FAILED\n"
+    secrets:
+      token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      chat: ${{ secrets.TELEGRAM_CHAT_ID }}

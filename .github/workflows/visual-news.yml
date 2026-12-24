@@ -27,11 +27,11 @@ on:
         default: false
   pull_request:
     paths:
-      - 'visual_news.py'
-      - 'visual_sources.py'
-      - 'visual_poster.py'
-      - 'visual_quality.py'
-      - 'config/visual_editorial_approvals.json'
+      - 'src/agent/visual_news.py'
+      - 'src/tools/**'
+      - 'data/visual*.json'
+      - 'src/prompts/khmer.py'
+      - 'src/models/openrouter.py'
       - 'requirements-visual.txt'
       - 'scripts/check_visual_poster_qa.py'
       - 'tests/test_visual_quality.py'
@@ -40,11 +40,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'visual_news.py'
-      - 'visual_sources.py'
-      - 'visual_poster.py'
-      - 'visual_quality.py'
-      - 'config/visual_editorial_approvals.json'
+      - 'src/agent/visual_news.py'
+      - 'src/tools/**'
+      - 'data/visual*.json'
+      - 'src/prompts/khmer.py'
+      - 'src/models/openrouter.py'
       - 'requirements-visual.txt'
       - 'scripts/check_visual_poster_qa.py'
       - 'tests/test_visual_quality.py'
@@ -135,7 +135,7 @@ jobs:
       - name: Fetch CURRENT ORIGINAL PUBLISHER RSS and render without Telegram credentials
         id: rss
         continue-on-error: true   # External feed availability is a separate canary, not a glyph QA gate.
-        run: python visual_news.py --edition ${{ matrix.edition }} --dry-run
+        run: python -m src.agent.visual_news --edition ${{ matrix.edition }} --dry-run
       - name: Report external source outage without hiding quality results
         if: steps.rss.outcome == 'failure'
         run: |
@@ -244,12 +244,12 @@ jobs:
             export VISUAL_NEWS_PRIVATE_CHAT_ID="$PRIVATE_CHAT"
           fi
           if [ "$DRY" = 'true' ]; then
-            python visual_news.py --edition "$EDITION" --dry-run
+            python -m src.agent.visual_news --edition "$EDITION" --dry-run
           elif [ "$PRIVATE_ONLY" = 'true' ]; then
-            python visual_news.py --edition "$EDITION" --test-mode
+            python -m src.agent.visual_news --edition "$EDITION" --test-mode
           else
             export VISUAL_REQUIRE_KHMER=true
-            python visual_news.py --edition "$EDITION"
+            python -m src.agent.visual_news --edition "$EDITION"
           fi
       - name: Preserve PNG and full Khmer report
         if: always() && steps.mode.outputs.active == 'true'
@@ -262,48 +262,14 @@ jobs:
       - name: Persist sent stages even after partial delivery errors
         if: ${{ always() && steps.delivery.outcome != 'skipped' && steps.mode.outputs.dry == 'false' && steps.mode.outputs.private_only == 'false' }}
         shell: bash
-        run: |
-          set -euo pipefail
-          snapshot="${RUNNER_TEMP}/visual-acknowledged.json"
-          cp state/visual_seen.json "$snapshot"
-          git config user.name "ai-tech-radar[bot]"
-          git config user.email "ai-tech-radar[bot]@users.noreply.github.com"
-          for attempt in 1 2 3; do
-            git fetch --no-tags origin main
-            git reset --hard origin/main
-            python visual_news.py --merge-state "$snapshot"
-            git add state/visual_seen.json
-            if git diff --cached --quiet; then exit 0; fi
-            git commit -m "chore: persist visual news delivery stages [skip ci]"
-            if git push origin HEAD:main; then exit 0; fi
-            sleep "$attempt"
-          done
-          echo "::error::Telegram may have received a poster but delivery state was not persisted"
-          exit 1
+        run: bash scripts/persist_delivery.sh visual_seen.json visual_news
 
   notify-failure:
     if: ${{ always() && needs.publish.result == 'failure' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      PRIVATE_CHAT: ${{ secrets.TELEGRAM_NEWS_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
-    steps:
-      - name: Alert privately, never to the public news channel
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json, os
-          from urllib.request import Request, urlopen
-          token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("PRIVATE_CHAT")
-          if not token or not chat:
-              print("No private alert configured")
-              raise SystemExit(0)
-          url = "https://api.telegram.org/bot" + token + "/sendMessage"
-          run = "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/actions/runs/" + os.environ["GITHUB_RUN_ID"]
-          data = json.dumps({"chat_id": chat, "text": "🔴 KHMER VISUAL NEWS FAILED. Inspect delivery state before rerun.\n" + run}).encode()
-          with urlopen(Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST"), timeout=20) as response:
-              if not json.load(response).get("ok"):
-                  raise SystemExit("Private incident alert rejected")
-          PY
+    uses: ./.github/workflows/private-failure.yml
+    with:
+      message: "🔴 KHMER VISUAL NEWS FAILED. Inspect delivery state before rerun.\n"
+    secrets:
+      token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      chat: ${{ secrets.TELEGRAM_NEWS_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}

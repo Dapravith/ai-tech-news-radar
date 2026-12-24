@@ -38,7 +38,7 @@ Khmer grammar, or source-bound editorial approval.
    and approve concise titles and summaries. Preserve specific claims only when
    supported by the actual source. Each title and summary must have Khmer
    language content and no placeholder boxes.
-6. Commit reviewed values to `config/visual_editorial_approvals.json` through
+6. Commit reviewed values to `data/visual_editorial_approvals.json` through
    a protected pull request and obtain a human code/editorial review.
    Each slot records `reviewed_by`, timezone-aware `reviewed_at` and the
    **exact ordered story IDs, URLs, source headlines, publication timestamps,
@@ -98,7 +98,7 @@ sudo apt-get install fonts-noto-core
 python3 -m pip install -r requirements-visual.txt
 python3 -m scripts.check_visual_poster_qa
 python3 -m scripts.check_visual_poster_qa
-python3 visual_news.py --edition cambodia --dry-run
+python3 -m src.agent.visual_news --edition cambodia --dry-run
 ```
 
 Only the poster preview jobs require Pillow, fonttools and installed fonts.

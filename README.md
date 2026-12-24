@@ -4,6 +4,36 @@ An automated RSS-based news collector running on **GitHub Actions**, including a
 
 > **Hermes note:** This repository uses Python scripts and GitHub Actions. It does not launch or host the Hermes Agent gateway. If Hermes is also publishing to these destinations, disable the overlapping Hermes cron jobs to avoid duplicate Telegram messages. Hosting a true 24/7 Hermes Agent requires a separate always-on runtime.
 
+## Where to make changes
+
+Run commands from the repository root. GitHub Actions runs Python modules with `python -m`.
+
+| Task | Files |
+| --- | --- |
+| Select stories and prepare the morning brief | [Private trends](docs/PRIVATE_TRENDS.md), `src/agent/private_trends.py` |
+| Edit Khmer writing and review instructions | `src/prompts/khmer.py` |
+| Handle commands and scheduled delivery | [Telegram commands](docs/TELEGRAM_COMMANDS.md), `src/api/radar_bot.py`, `src/agent/scheduled_reviews.py` |
+| Send Telegram messages and photos | `src/api/media.py` |
+| Choose visual sources, check copy or render posters | `src/agent/visual_news.py`, `src/tools/` |
+| Configure channel digests | [Channel guide](docs/CHANNEL_DIGESTS.md), `data/channels.json` |
+| Manage technology feeds and rankings | `data/tech_feeds.json`, `data/trending_feeds.json`, `data/tech_keywords.json` |
+| Review publisher lists | `data/cambodia_publishers.json`, `data/visual_publishers.json` |
+| Connect to OpenRouter | `src/models/openrouter.py` |
+| Read and save delivery history | `src/agent/memory.py`, `state/` |
+
+### Scheduled Khmer technology news
+
+GitHub Actions checks for new articles every five minutes. Runs can start late.
+The agent filters recent stories, checks for duplicates, drafts Khmer copy and requests a factual review.
+Only an unambiguous approval followed by local validation qualifies a story for automatic publishing.
+The visual poster workflow keeps its separate editorial approval rules.
+
+Preview with `python -m src.agent.private_trends`. This reads live feeds and can use OpenRouter when configured.
+For troubleshooting, open the run logs under GitHub Actions. To save offline test logs locally, run
+`mkdir -p logs && python -m unittest discover -s tests > logs/tests.log 2>&1`.
+
+Run `python -m unittest discover -s tests` to check changes locally. Keep delivery history in `state/` intact to avoid duplicate posts.
+
 ## Production destinations and cadence
 
 All times below are **Cambodia ICT (UTC+7)**.
@@ -19,7 +49,7 @@ The schedules are **best effort**. GitHub Actions may delay or occasionally skip
 
 ## Khmer visual news posters — original publisher RSS (opt-in)
 
-The [visual news publisher](visual_news.py) creates **1080×1350 PNG posters**
+The [visual news publisher](src/agent/visual_news.py) creates **1080×1350 PNG posters**
 and a full source-linked Telegram report from **LIVE original publisher RSS
 feeds**. Google News redirects, synthetic headlines and fictional demo stories
 are **not accepted** in visual editions. Every selected story retains its
@@ -43,7 +73,7 @@ Public visual publishing remains **off** unless both repository Actions
 variables `VISUAL_NEWS_ENABLED=true` and
 `VISUAL_PUBLICATION_REVIEWED=true` are configured **and** all headlines
 and summaries have human review bound to their exact source articles in
-`config/visual_editorial_approvals.json`.
+`data/visual_editorial_approvals.json`.
 
 Native Khmer source headlines and publisher-provided Khmer RSS excerpts are
 preferred. Optional AI translation produces only an editorial draft when
@@ -68,7 +98,7 @@ and [visual workflow operations](docs/VISUAL_NEWS_OPERATIONS.md).
 
 ## Cambodia news without scrolling Facebook
 
-The dedicated `cambodia_brief.py` publisher collects recent **Cambodia news**, including Khmer and English headlines, and sends compact Telegram reports three times a day. It does **not** scrape, log in to, or impersonate Facebook pages; it follows the original publishers' website coverage indexed by Google News. The reports offer the feel of a short newsfeed: headline, topic, publisher, Cambodia publication time and a link.
+The dedicated `src/agent/cambodia_brief.py` publisher collects recent **Cambodia news**, including Khmer and English headlines, and sends compact Telegram reports three times a day. It does **not** scrape, log in to, or impersonate Facebook pages; it follows the original publishers' website coverage indexed by Google News. The reports offer the feel of a short newsfeed: headline, topic, publisher, Cambodia publication time and a link.
 
 **Reviewed publisher list** includes Cambodianess, CamboJA News, Phnom Penh Post, Khmer Times, Kiripost, Khmer language publishers Kampuchea Thmey and Koh Santepheap, plus Reuters, AP, BBC, RFI, VOA Khmer and official Cambodian news agency AKP. Coverage depends on current index availability. Official/state-agency reporting is labeled as such, not presented as independent verification.
 
@@ -111,9 +141,9 @@ Run locally (no Telegram delivery):
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 news_radar.py --dry-run --test-mode
-python3 trending_radar.py --dry-run --test-mode
-python3 channel_digest.py --dry-run --test-mode
+python3 -m src.agent.news_radar --dry-run --test-mode
+python3 -m src.agent.trending_radar --dry-run --test-mode
+python3 -m src.agent.channel_digest --dry-run --test-mode
 ```
 
 Or open [GitHub Actions](https://github.com/Dapravith/ai-tech-news-radar/actions) and run the relevant workflow with `test_mode=true`. For the two-channel publisher choose `dry_run=true` as well to avoid test posts. The three-hour and trending scripts accept `--dry-run` locally; their workflow-dispatch tests send clearly labelled TEST posts.
@@ -122,4 +152,4 @@ Check the successful **publish job**, log line confirming Telegram acceptance, a
 
 The GitHub cloud schedule does not require Hermes or your Mac to stay online, but it cannot provide second-level scheduling guarantees. For strict timing or an independently operating Hermes reasoning agent, use a hosted scheduler/worker or always-on Hermes deployment and configure a single authoritative Telegram publisher.
 
-For channel filters and operational details, see [CHANNEL_DIGESTS.md](CHANNEL_DIGESTS.md).
+For channel filters and operational details, see [CHANNEL_DIGESTS.md](docs/CHANNEL_DIGESTS.md).

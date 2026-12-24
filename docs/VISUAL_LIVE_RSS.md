@@ -2,7 +2,7 @@
 
 ## Real news, not fabricated fixtures
 
-`visual_news.py` now collects **live publisher-owned RSS/Atom feeds** for all
+`src/agent/visual_news.py` now collects **live publisher-owned RSS/Atom feeds** for all
 four visual editions. News is attributed to the actual reporting publisher and
 linked to the original article URL. The collector rejects Google News redirects,
 unapproved article domains, undated items, invalid URLs, unsupported scripts, and
@@ -64,7 +64,7 @@ Telegram chat, and no production public-delivery state is written.
 Public visual news still requires both explicit Actions variables
 `VISUAL_NEWS_ENABLED=true` and `VISUAL_PUBLICATION_REVIEWED=true`, plus
 **human-approved** source-bound Khmer copy for each exact edition/time slot
-in `config/visual_editorial_approvals.json`. By default the approvals file
+in `data/visual_editorial_approvals.json`. By default the approvals file
 is empty, so live story collection is operational but publication is on hold.
 A failed feed check must never be bypassed with placeholder articles.
 
