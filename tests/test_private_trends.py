@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import private_trends as agent
-import radar_bot
+from src.agent import private_trends as agent
+from src.api import radar_bot
 
 
 class PrivateAgentTests(unittest.TestCase):
@@ -190,7 +190,7 @@ class PrivateAgentTests(unittest.TestCase):
 
 class ScheduledDraftTests(unittest.TestCase):
     def setUp(self):
-        import scheduled_reviews
+        from src.agent import scheduled_reviews
         self.deliver = scheduled_reviews.deliver
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

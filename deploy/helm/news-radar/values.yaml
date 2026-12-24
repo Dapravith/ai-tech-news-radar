@@ -13,22 +13,22 @@ image:
 jobs:
   - name: cambodia-morning
     schedule: "23 7 * * *"
-    script: cambodia_brief.py
+    module: src.agent.cambodia_brief
   - name: cambodia-afternoon
     schedule: "23 12 * * *"
-    script: cambodia_brief.py
+    module: src.agent.cambodia_brief
   - name: cambodia-evening
     schedule: "13 18 * * *"
-    script: cambodia_brief.py
+    module: src.agent.cambodia_brief
   - name: tech-radar
     schedule: "37 0,3,6,9,12,15,18,21 * * *"
-    script: news_radar.py
+    module: src.agent.news_radar
   - name: trending
     schedule: "9 9 * * *"
-    script: trending_radar.py
+    module: src.agent.trending_radar
   - name: channel-digests
     schedule: "11 8 * * *"
-    script: channel_digest.py
+    module: src.agent.channel_digest
 
 # Conservative single-node K3s footprint.
 resources:

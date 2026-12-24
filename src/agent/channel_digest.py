@@ -16,13 +16,14 @@ from pathlib import Path
 import re
 from typing import Any
 
-from news_radar import (
+from src.agent.news_radar import (
     TZ_KH, clean, fetch_feed, make_id, normalize_url, report_timestamp,
     send_telegram, similar_headline,
 )
 
-ROOT = Path(__file__).resolve().parent
-CONFIG_PATH = ROOT / "config" / "channels.json"
+from src.agent.memory import ROOT, read_state as load_state, save_state as write_state
+
+CONFIG_PATH = ROOT / "data" / "channels.json"
 STATE_PATH = ROOT / "state" / "channel_seen.json"
 OUT_DIR = ROOT / "out"
 MAX_MESSAGE = 3800
@@ -43,23 +44,6 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
         if not isinstance(channel.get("topics"), dict) or not channel["topics"]:
             raise ValueError(f"No categories configured for {key}")
     return config
-
-
-def load_state(path: Path = STATE_PATH) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(data, dict):
-        raise ValueError("Invalid channel delivery-state JSON")
-    return data
-
-
-def write_state(state: dict, path: Path = STATE_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
 
 
 def merge_state(current: dict, newly_delivered: dict) -> dict:

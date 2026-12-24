@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from news_radar import tagname
+from src.agent.news_radar import tagname
 
 
 IMAGE_HOSTS = {

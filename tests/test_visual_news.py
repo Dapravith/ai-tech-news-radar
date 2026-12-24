@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import visual_news as v
+from src.agent import visual_news as v
 
 NOW = datetime(2026, 10, 30, 9, 0, tzinfo=timezone.utc)
 
@@ -177,7 +177,7 @@ class TranslationTests(unittest.TestCase):
             def __exit__(self, *args): return False
             def read(self): return json.dumps(output).encode()
         with (patch.dict(os.environ, {"OPENROUTER_API_KEY": "fake-token"}),
-              patch.object(v, "urlopen", return_value=Response())):
+              patch("src.models.openrouter.urlopen", return_value=Response())):
             v.apply_khmer_translation([item])
         self.assertEqual(item["translation_status"], "original_title")
 
@@ -270,7 +270,7 @@ class DeliveryTests(unittest.TestCase):
         with (patch.object(v, "collect", return_value=(
                   [self.item], {"eligible": 1, "working": ["GitHub"], "failed": []})),
               patch.object(v, "apply_khmer_translation"),
-              patch.dict(sys.modules, {"visual_poster": SimpleNamespace(
+              patch.dict(sys.modules, {"src.tools.visual_poster": SimpleNamespace(
                   render_poster=lambda *args: self.poster)}),
               patch.object(v, "send_edition") as send):
             output = Path(self.tmp.name) / "out"

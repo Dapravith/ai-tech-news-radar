@@ -27,11 +27,11 @@ on:
         default: false
   pull_request:
     paths:
-      - 'visual_news.py'
-      - 'visual_sources.py'
-      - 'visual_poster.py'
-      - 'visual_quality.py'
-      - 'config/visual_editorial_approvals.json'
+      - 'src/agent/visual_news.py'
+      - 'src/tools/**'
+      - 'data/visual*.json'
+      - 'src/prompts/khmer.py'
+      - 'src/models/openrouter.py'
       - 'requirements-visual.txt'
       - 'scripts/check_visual_poster_qa.py'
       - 'tests/test_visual_quality.py'
@@ -40,11 +40,11 @@ on:
   push:
     branches: [main]
     paths:
-      - 'visual_news.py'
-      - 'visual_sources.py'
-      - 'visual_poster.py'
-      - 'visual_quality.py'
-      - 'config/visual_editorial_approvals.json'
+      - 'src/agent/visual_news.py'
+      - 'src/tools/**'
+      - 'data/visual*.json'
+      - 'src/prompts/khmer.py'
+      - 'src/models/openrouter.py'
       - 'requirements-visual.txt'
       - 'scripts/check_visual_poster_qa.py'
       - 'tests/test_visual_quality.py'
@@ -135,7 +135,7 @@ jobs:
       - name: Fetch CURRENT ORIGINAL PUBLISHER RSS and render without Telegram credentials
         id: rss
         continue-on-error: true   # External feed availability is a separate canary, not a glyph QA gate.
-        run: python visual_news.py --edition ${{ matrix.edition }} --dry-run
+        run: python -m src.agent.visual_news --edition ${{ matrix.edition }} --dry-run
       - name: Report external source outage without hiding quality results
         if: steps.rss.outcome == 'failure'
         run: |
@@ -244,12 +244,12 @@ jobs:
             export VISUAL_NEWS_PRIVATE_CHAT_ID="$PRIVATE_CHAT"
           fi
           if [ "$DRY" = 'true' ]; then
-            python visual_news.py --edition "$EDITION" --dry-run
+            python -m src.agent.visual_news --edition "$EDITION" --dry-run
           elif [ "$PRIVATE_ONLY" = 'true' ]; then
-            python visual_news.py --edition "$EDITION" --test-mode
+            python -m src.agent.visual_news --edition "$EDITION" --test-mode
           else
             export VISUAL_REQUIRE_KHMER=true
-            python visual_news.py --edition "$EDITION"
+            python -m src.agent.visual_news --edition "$EDITION"
           fi
       - name: Preserve PNG and full Khmer report
         if: always() && steps.mode.outputs.active == 'true'
@@ -271,7 +271,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch --no-tags origin main
             git reset --hard origin/main
-            python visual_news.py --merge-state "$snapshot"
+            python -m src.agent.visual_news --merge-state "$snapshot"
             git add state/visual_seen.json
             if git diff --cached --quiet; then exit 0; fi
             git commit -m "chore: persist visual news delivery stages [skip ci]"

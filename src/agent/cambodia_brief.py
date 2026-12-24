@@ -15,10 +15,12 @@ import os
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from news_radar import (TZ_KH, clean, fetch_feed, make_id, normalize_url,
+from src.agent.news_radar import (TZ_KH, clean, fetch_feed, make_id, normalize_url,
                         report_timestamp, send_telegram, similar_headline)
 
-ROOT = Path(__file__).resolve().parent
+from src.agent.memory import ROOT, read_state, save_state
+from src.tools.sources import load_data
+
 STATE_FILE = ROOT / "state" / "cambodia_seen.json"
 OUTPUT_FILE = ROOT / "out" / "cambodia_latest.html"
 MAX_STORIES = 6
@@ -26,28 +28,7 @@ MAX_STORIES = 6
 # This is a source-vetting policy, not proof that every published claim is true.
 # Independent reporting, regional newsrooms and official agencies are included
 # with their identity intact; readers can compare differing coverage.
-PUBLISHERS = {
-    "cambodianess": "Cambodianess",
-    "camboja news": "CamboJA News",
-    "camboja": "CamboJA News",
-    "the phnom penh post": "Phnom Penh Post",
-    "phnom penh post": "Phnom Penh Post",
-    "khmer times": "Khmer Times",
-    "kiripost": "Kiripost",
-    "agence kampuchea presse": "AKP (state agency)",
-    "akp": "AKP (state agency)",
-    "reuters": "Reuters",
-    "associated press": "Associated Press",
-    "ap news": "Associated Press",
-    "bbc news": "BBC News",
-    "the guardian": "The Guardian",
-    "rfi": "RFI",
-    "rfi khmer": "RFI Khmer",
-    "voa khmer": "VOA Khmer",
-    "voice of america": "VOA",
-    "koh santepheap": "Koh Santepheap",
-    "kampuchea thmey": "Kampuchea Thmey",
-}
+PUBLISHERS = load_data("cambodia_publishers.json")
 LOCALE_EN = "&hl=en-US&gl=US&ceid=US:en"
 LOCALE_KM = "&hl=km&gl=KH&ceid=KH:km"
 BASE = "https://news.google.com/rss/search?q="
@@ -144,20 +125,7 @@ def normalize_state_slots(state: dict) -> dict:
 
 
 def load_state(path: Path = STATE_FILE) -> dict:
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"seen": {}, "slots": {}}
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("seen"), dict) or not isinstance(parsed.get("slots"), dict):
-        raise ValueError("Invalid Cambodia delivery state")
-    return normalize_state_slots(parsed)
-
-
-def save_state(state: dict, path: Path = STATE_FILE) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    return normalize_state_slots(read_state(path, "seen", "slots"))
 
 
 def topic_for(title: str) -> str:

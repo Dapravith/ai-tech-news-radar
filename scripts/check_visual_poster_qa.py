@@ -7,9 +7,9 @@ source claims before publication.
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from visual_poster import (graphemes, measure, mixed_text, render_poster,
+from src.tools.visual_poster import (graphemes, measure, mixed_text, render_poster,
                            verify_glyph_coverage, wrap)
-from visual_quality import normalize_visual_text
+from src.tools.visual_quality import normalize_visual_text
 
 
 def main() -> int:

@@ -7,8 +7,9 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
-import news_radar
-from news_radar import clean, normalize_url, parse_feed, score, select_items, build_message, render_news_report, parse_ai_response, ai_summarize, send_telegram
+from src.agent import news_radar
+from src.agent.news_radar import clean, normalize_url, parse_feed, score, select_items, build_message, render_news_report, ai_summarize, send_telegram
+from src.models.openrouter import parse_ai_response
 
 RSS = b'''<?xml version="1.0"?><rss version="2.0"><channel><title>News</title><item><title>New Kubernetes release</title><link>https://example.org/k8s?utm_source=rss</link><pubDate>Tue, 13 Oct 2026 02:00:00 GMT</pubDate><description>Cloud deployment improvements for developers.</description></item></channel></rss>'''
 ATOM = b'''<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>New AI agent model</title><link href="https://example.org/agent"/><updated>2026-10-13T02:00:00Z</updated><summary>Model update.</summary></entry></feed>'''
@@ -95,7 +96,7 @@ class NewsRadarTest(unittest.TestCase):
         item['id'] = news_radar.make_id(item)
         response = json.dumps({'choices': [{'message': {'content': None}}]}).encode()
         with (patch.dict(os.environ, {'OPENROUTER_API_KEY': 'dummy'}),
-              patch('news_radar.urlopen', return_value=io.BytesIO(response))):
+              patch('src.models.openrouter.urlopen', return_value=io.BytesIO(response))):
             self.assertEqual(ai_summarize([item])[0]['id'], item['id'])
 
     def test_parse_valid_openrouter_json(self):
@@ -104,11 +105,11 @@ class NewsRadarTest(unittest.TestCase):
 
     def test_feed_failure_isolated(self):
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Broken': 'https://invalid.invalid/rss', 'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', side_effect=[OSError('offline'), parse_feed(ATOM, 'Working')]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Broken': 'https://invalid.invalid/rss', 'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', side_effect=[OSError('offline'), parse_feed(ATOM, 'Working')]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'dummy', 'TELEGRAM_CHAT_ID': '123', 'OPENROUTER_API_KEY': ''}),
               patch.object(sys, 'argv', ['news_radar.py', '--test-mode'])):
             self.assertEqual(news_radar.main(), 0)
@@ -116,19 +117,19 @@ class NewsRadarTest(unittest.TestCase):
 
     def test_silent_when_no_production_news(self):
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', return_value=[]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.object(sys, 'argv', ['news_radar.py'])):
             self.assertEqual(news_radar.main(), 0)
             notify.assert_not_called()
 
     def test_telegram_success_and_rejection(self):
-        with patch('news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
+        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
             send_telegram('Test', 'dummy-token', '123')
             mock_send.assert_called_once()
-        with patch('news_radar.urlopen', return_value=io.BytesIO(b'{"ok":false}')):
+        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":false}')):
             with self.assertRaisesRegex(RuntimeError, 'Telegram rejected'):
                 send_telegram('Test', 'dummy-token', '123')
 
@@ -162,11 +163,11 @@ class NewsRadarTest(unittest.TestCase):
             'summary': 'Developer infrastructure improvements',
         }
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/rss'}),
-              patch('news_radar.fetch_feed', return_value=[article]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/rss'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[article]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.dict(os.environ, {
                   'TELEGRAM_BOT_TOKEN': 'dummy',
                   'TELEGRAM_CHAT_ID': '123',
@@ -182,10 +183,10 @@ class NewsRadarTest(unittest.TestCase):
 
     def test_complete_feed_outage_does_not_send_duplicate_alert(self):
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Broken': 'https://invalid.invalid/rss'}),
-              patch('news_radar.fetch_feed', side_effect=OSError('outage')),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Broken': 'https://invalid.invalid/rss'}),
+              patch('src.agent.news_radar.fetch_feed', side_effect=OSError('outage')),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.object(sys, 'argv', ['news_radar.py'])):
             self.assertEqual(news_radar.main(), 1)
             notify.assert_not_called()
@@ -237,11 +238,11 @@ class NewsRadarTest(unittest.TestCase):
         self.assertEqual(message.count('<a href='), len(displayed))
         self.assertEqual(message.count('</a>'), len(displayed))
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', return_value=articles),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=articles),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.dict(os.environ, {'TELEGRAM_BOT_TOKEN': 'dummy',
                                       'TELEGRAM_CHAT_ID': '123', 'OPENROUTER_API_KEY': ''}),
               patch.object(sys, 'argv', ['news_radar.py'])):
@@ -255,7 +256,7 @@ class NewsRadarTest(unittest.TestCase):
         self.assertIn('2026-10-14 06:45:58 ICT', build_message([], now, True, False))
 
     def test_telegram_html_parse_mode_is_enabled(self):
-        with patch('news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
+        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
             send_telegram('<b>Report</b>', 'dummy-token', '123')
             data = json.loads(mock_send.call_args.args[0].data.decode('utf-8'))
             self.assertEqual(data['parse_mode'], 'HTML')
@@ -272,11 +273,11 @@ class NewsRadarTest(unittest.TestCase):
             'summary': 'An important release for DevOps teams',
         }
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', return_value=[article]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[article]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.dict(os.environ, {
                   'TELEGRAM_BOT_TOKEN': 'dummy',
                   'TELEGRAM_CHAT_ID': 'private-123',
@@ -300,11 +301,11 @@ class NewsRadarTest(unittest.TestCase):
             'summary': 'Infrastructure security improvements',
         }
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', return_value=[article]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram') as notify,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[article]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as notify,
               patch.dict(os.environ, {
                   'TELEGRAM_BOT_TOKEN': 'dummy',
                   'TELEGRAM_CHAT_ID': 'private-123',
@@ -324,11 +325,11 @@ class NewsRadarTest(unittest.TestCase):
             'summary': 'Security guidance',
         }
         with (tempfile.TemporaryDirectory() as folder,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
-              patch('news_radar.fetch_feed', return_value=[article]),
-              patch('news_radar.STATE_FILE', Path(folder) / 'seen.json'),
-              patch('news_radar.OUTPUT_DIR', Path(folder) / 'out'),
-              patch('news_radar.send_telegram', side_effect=RuntimeError('channel access denied')),
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/feed'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[article]),
+              patch('src.agent.news_radar.STATE_FILE', Path(folder) / 'seen.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(folder) / 'out'),
+              patch('src.agent.news_radar.send_telegram', side_effect=RuntimeError('channel access denied')),
               patch.dict(os.environ, {
                   'TELEGRAM_BOT_TOKEN': 'dummy',
                   'TELEGRAM_CHAT_ID': 'private-123',
@@ -370,12 +371,12 @@ class NewsRadarTest(unittest.TestCase):
             'summary': 'Kubernetes security update',
         }
         with (tempfile.TemporaryDirectory() as d,
-              patch('news_radar.FEEDS', {'Working': 'https://example.org/rss'}),
-              patch('news_radar.fetch_feed', return_value=[story]),
-              patch('news_radar.STATE_FILE', Path(d) / 'seen.json'),
-              patch('news_radar.TRENDING_STATE_FILE', Path(d) / 'trending.json'),
-              patch('news_radar.OUTPUT_DIR', Path(d) / 'out'),
-              patch('news_radar.send_telegram') as send,
+              patch('src.agent.news_radar.FEEDS', {'Working': 'https://example.org/rss'}),
+              patch('src.agent.news_radar.fetch_feed', return_value=[story]),
+              patch('src.agent.news_radar.STATE_FILE', Path(d) / 'seen.json'),
+              patch('src.agent.news_radar.TRENDING_STATE_FILE', Path(d) / 'trending.json'),
+              patch('src.agent.news_radar.OUTPUT_DIR', Path(d) / 'out'),
+              patch('src.agent.news_radar.send_telegram') as send,
               patch.dict(os.environ, {
                   'TELEGRAM_BOT_TOKEN': 'fake',
                   'TELEGRAM_CHANNEL_ID': '@MyAITechRadar',

@@ -12,3 +12,6 @@ out/
 **/terraform.tfvars
 **/*.auto.tfvars
 **/.terraform.lock.hcl.bak
+
+logs/*
+!logs/.gitkeep

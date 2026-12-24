@@ -47,7 +47,7 @@ spec:
             - name: news-collector
               image: {{ printf "%s:%s" $.Values.image.repository $.Values.image.tag | quote }}
               imagePullPolicy: {{ $.Values.image.pullPolicy }}
-              command: ["python", {{ printf "/app/%s" .script | quote }}]
+              command: ["python", "-m", {{ .module | quote }}]
               args: ["--dry-run", "--test-mode"]
               env:
                 - name: TZ

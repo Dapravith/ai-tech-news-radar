@@ -9,7 +9,7 @@ This is the **replacement** for the uploaded inactive n8n *Crypto News & Sentime
 | IT Support Engineer 24/7 Daily Tips | [@botsupportive](https://t.me/botsupportive) | Cybersecurity, patching, incidents, server operations, cloud, DNS, VPN, troubleshooting |
 | Software-Engineer work-life Daily Digest | [@sedev2027](https://t.me/sedev2027) | Frontend and full-stack tools, Java/Spring Boot, APIs, databases, dev tools, AI coding and engineering reliability |
 
-Both are in `config/channels.json`. The publisher only selects articles with relevant category terms in the **headline**, not merely a generic mention in the article description. Stories are ranked for relevance and freshness, limited to five per channel, and deduplicated by normalized URL and similar headlines.
+Both are in `data/channels.json`. The publisher only selects articles with relevant category terms in the **headline**, not merely a generic mention in the article description. Stories are ranked for relevance and freshness, limited to five per channel, and deduplicated by normalized URL and similar headlines.
 
 Each post gives a source, publication timestamp in Cambodia time, a short RSS synopsis (if available), and the source article link. These are **not independent fact checks**. If feeds were reachable but no matching new headlines were found, the channel gets a truthful "No fresh matching headlines" message; if all sources for a channel are unavailable, that channel does not receive a misleading digest and the workflow fails.
 
@@ -18,8 +18,8 @@ Each post gives a source, publication timestamp in Cambodia time, a short RSS sy
 After the pull request is reviewed, merge it to `main`. It adds:
 
 - `.github/workflows/channel-digests.yml`
-- `channel_digest.py`
-- `config/channels.json`
+- `src/agent/channel_digest.py`
+- `data/channels.json`
 - `state/channel_seen.json`
 - `tests/test_channel_digest.py`
 
@@ -58,7 +58,7 @@ Once GitHub Actions publishing is verified, **disable any overlapping Hermes sch
 
 ## 5. Failure and duplicate handling
 
-- Feed parsing uses the existing `news_radar.py` RSS helper and is independent of Nous Portal/OpenRouter credentials.
+- Feed parsing uses the existing `src/agent/news_radar.py` RSS helper and is independent of Nous Portal/OpenRouter credentials.
 - A failed feed is logged and skipped. Each channel must have at least one reachable configured feed.
 - Failed Telegram posts are not marked delivered. If channel 1 succeeds and channel 2 fails, the script immediately records channel 1's success and tries channel 2 independently.
 - The Actions workflow persists the successful part of a partially failed run, **even though the job is marked failed**, and retries Git conflicts.
@@ -74,13 +74,13 @@ python3 -m unittest discover -s tests -v
 For a preview with current RSS sources:
 
 ```bash
-python3 channel_digest.py --dry-run --test-mode
+python3 -m src.agent.channel_digest --dry-run --test-mode
 ```
 
 No pip packages are required; Python 3.12 standard library is sufficient.
 
 ## Editorial configuration
 
-Edit `config/channels.json` to add, remove or refine categories and RSS sources. The configuration maps each feed to one or both channels, and each channel has independent topic keyword arrays. Avoid keywords such as `news`, `update`, or `today` by themselves: they make the filter overly broad. Confirm feed URLs work before adding them.
+Edit `data/channels.json` to add, remove or refine categories and RSS sources. The configuration maps each feed to one or both channels, and each channel has independent topic keyword arrays. Avoid keywords such as `news`, `update`, or `today` by themselves: they make the filter overly broad. Confirm feed URLs work before adding them.
 
 There is no crypto market-sentiment classification in this replacement because it is not part of either channel's scope.

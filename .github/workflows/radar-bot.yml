@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['radar_bot.py', '.github/workflows/radar-bot.yml']
+    paths: ['src/api/radar_bot.py', '.github/workflows/radar-bot.yml']
   pull_request:
-    paths: ['radar_bot.py', 'tests/test_radar_bot.py', '.github/workflows/radar-bot.yml']
+    paths: ['src/api/radar_bot.py', 'tests/test_radar_bot.py', 'src/api/media.py', 'src/models/openrouter.py', 'src/prompts/khmer.py', '.github/workflows/radar-bot.yml']
 permissions:
   contents: read
 jobs:
@@ -40,4 +40,4 @@ jobs:
             if [ "$RADAR_SETUP" = true ]; then exit 1; fi
             exit 0
           fi
-          python radar_bot.py
+          python -m src.api.radar_bot

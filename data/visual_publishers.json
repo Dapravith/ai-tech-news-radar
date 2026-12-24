@@ -1,0 +1,194 @@
+{
+  "Koh Santepheap": {
+    "name": "Koh Santepheap",
+    "domains": [
+      "kohsantepheapdaily.com.kh"
+    ]
+  },
+  "Kampuchea Thmey": {
+    "name": "Kampuchea Thmey",
+    "domains": [
+      "kampucheathmey.com"
+    ]
+  },
+  "Khmer Times": {
+    "name": "Khmer Times",
+    "domains": [
+      "khmertimeskh.com"
+    ]
+  },
+  "CamboJA News": {
+    "name": "CamboJA News",
+    "domains": [
+      "cambojanews.com"
+    ]
+  },
+  "Phnom Penh Post": {
+    "name": "Phnom Penh Post",
+    "domains": [
+      "phnompenhpost.com"
+    ]
+  },
+  "Cambodianess": {
+    "name": "Cambodianess",
+    "domains": [
+      "cambodianess.com"
+    ]
+  },
+  "Kiripost": {
+    "name": "Kiripost",
+    "domains": [
+      "kiripost.com"
+    ]
+  },
+  "CNA World": {
+    "name": "CNA",
+    "domains": [
+      "channelnewsasia.com"
+    ]
+  },
+  "BBC World": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "BBC Business": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "BBC Science": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "BBC Sport": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "BBC Culture": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "BBC Technology": {
+    "name": "BBC News",
+    "domains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ]
+  },
+  "The Guardian World": {
+    "name": "The Guardian",
+    "domains": [
+      "theguardian.com"
+    ]
+  },
+  "The Guardian Business": {
+    "name": "The Guardian",
+    "domains": [
+      "theguardian.com"
+    ]
+  },
+  "The Guardian Science": {
+    "name": "The Guardian",
+    "domains": [
+      "theguardian.com"
+    ]
+  },
+  "The Guardian Culture": {
+    "name": "The Guardian",
+    "domains": [
+      "theguardian.com"
+    ]
+  },
+  "Deutsche Welle World": {
+    "name": "Deutsche Welle",
+    "domains": [
+      "dw.com"
+    ]
+  },
+  "GitHub Blog": {
+    "name": "GitHub Blog",
+    "domains": [
+      "github.blog"
+    ]
+  },
+  "Kubernetes Blog": {
+    "name": "Kubernetes",
+    "domains": [
+      "kubernetes.io"
+    ]
+  },
+  "Spring Blog": {
+    "name": "Spring",
+    "domains": [
+      "spring.io"
+    ]
+  },
+  "Python Blog": {
+    "name": "Python",
+    "domains": [
+      "blog.python.org"
+    ]
+  },
+  "Cloudflare Blog": {
+    "name": "Cloudflare",
+    "domains": [
+      "blog.cloudflare.com"
+    ]
+  },
+  "Google AI Blog": {
+    "name": "Google AI Blog",
+    "domains": [
+      "blog.google"
+    ]
+  },
+  "OpenAI News": {
+    "name": "OpenAI",
+    "domains": [
+      "openai.com"
+    ]
+  },
+  "Hugging Face": {
+    "name": "Hugging Face",
+    "domains": [
+      "huggingface.co"
+    ]
+  },
+  "UK NCSC News": {
+    "name": "UK NCSC",
+    "domains": [
+      "ncsc.gov.uk"
+    ]
+  },
+  "MacRumors": {
+    "name": "MacRumors",
+    "domains": [
+      "macrumors.com"
+    ]
+  },
+  "Android Authority": {
+    "name": "Android Authority",
+    "domains": [
+      "androidauthority.com"
+    ]
+  },
+  "GSMArena": {
+    "name": "GSMArena",
+    "domains": [
+      "gsmarena.com"
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "World": {
+    "BBC World": "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "The Guardian World": "https://www.theguardian.com/world/rss",
+    "Deutsche Welle World": "https://rss.dw.com/xml/rss-en-all",
+    "Google News World": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en"
+  },
+  "Cambodia": {
+    "Google News Cambodia": "https://news.google.com/rss/search?q=Cambodia+when%3A1d&hl=en-US&gl=US&ceid=US:en"
+  },
+  "Technology": {
+    "BBC Technology": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+    "GitHub Blog": "https://github.blog/feed/",
+    "Google News Technology": "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en"
+  },
+  "Business": {
+    "BBC Business": "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "The Guardian Business": "https://www.theguardian.com/business/rss",
+    "Google News Business": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en"
+  },
+  "Science": {
+    "BBC Science": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    "The Guardian Science": "https://www.theguardian.com/science/rss",
+    "Google News Science": "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en"
+  },
+  "Sports": {
+    "BBC Sport": "https://feeds.bbci.co.uk/sport/rss.xml",
+    "Google News Sports": "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en"
+  },
+  "Culture": {
+    "BBC Culture": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+    "The Guardian Culture": "https://www.theguardian.com/culture/rss",
+    "Google News Culture": "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-US&gl=US&ceid=US:en"
+  }
+}

@@ -16,8 +16,8 @@ in private tests and are never sufficient for public publication.
 
 ## Status
 
-Code is implemented in `visual_news.py`, `visual_poster.py`,
-`visual_sources.py`, `tests/test_visual_news.py`, and
+Code is implemented in `src/agent/visual_news.py`, `src/tools/visual_poster.py`,
+`src/tools/visual_sources.py`, `tests/test_visual_news.py`, and
 `.github/workflows/visual-news.yml`. Production cron expressions are present,
 but BOTH `VISUAL_NEWS_ENABLED` and `VISUAL_PUBLICATION_REVIEWED` must explicitly equal `true` in GitHub Actions
 **repository variables**. The default is **off**. CI previews never use a
@@ -101,10 +101,10 @@ python3 -m pip install -r requirements-visual.txt
 # Linux (Ubuntu/Debian): sudo apt-get install fonts-noto-core
 python3 -m unittest discover -s tests -v
 python3 -m scripts.check_visual_poster_qa
-python3 visual_news.py --edition cambodia --dry-run
-python3 visual_news.py --edition global --dry-run
-python3 visual_news.py --edition tech --dry-run
-python3 visual_news.py --edition gadget --dry-run
+python3 -m src.agent.visual_news --edition cambodia --dry-run
+python3 -m src.agent.visual_news --edition global --dry-run
+python3 -m src.agent.visual_news --edition tech --dry-run
+python3 -m src.agent.visual_news --edition gadget --dry-run
 ```
 
 The CI font test uses neutral typography strings only and never publishes

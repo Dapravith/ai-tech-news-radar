@@ -8,10 +8,10 @@ import re
 import time
 from datetime import timedelta
 
-from news_media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
+from src.api.media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
 
-from private_trends import collect, edit, shortlist, trusted_link
-from trending_radar import utc_now
+from src.agent.private_trends import collect, edit, shortlist, trusted_link
+from src.agent.trending_radar import utc_now
 
 CHANNEL = "@agenttexh"
 TTL = 1800

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import channel_digest as digest
+from src.agent import channel_digest as digest
 
 
 NOW = datetime(2026, 10, 17, 1, 0, tzinfo=timezone.utc)

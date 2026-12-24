@@ -16,14 +16,14 @@ on:
         default: true
   pull_request:
     paths:
-      - 'trending_radar.py'
+      - 'src/agent/trending_radar.py'
       - 'tests/**'
       - '.github/workflows/daily-trending.yml'
       - '.github/workflows/daily-news.yml'
   push:
     branches: [main]
     paths:
-      - 'trending_radar.py'
+      - 'src/agent/trending_radar.py'
       - 'tests/**'
       - '.github/workflows/daily-trending.yml'
       - '.github/workflows/daily-news.yml'
@@ -60,7 +60,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Fetch and render a dry-run preview
-        run: python trending_radar.py --dry-run --test-mode
+        run: python -m src.agent.trending_radar --dry-run --test-mode
       - name: Save preview
         if: success()
         uses: actions/upload-artifact@v6
@@ -95,9 +95,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$TEST_MODE" = 'true' ]; then
-            python trending_radar.py --test-mode
+            python -m src.agent.trending_radar --test-mode
           else
-            python trending_radar.py
+            python -m src.agent.trending_radar
           fi
       - name: Save digest artifact
         if: success()

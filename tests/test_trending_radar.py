@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import trending_radar as radar
+from src.agent import trending_radar as radar
 
 NOW = datetime(2026, 10, 13, 2, 0, 0, tzinfo=timezone.utc)
 

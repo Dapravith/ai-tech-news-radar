@@ -38,7 +38,7 @@ check attribution, dates, numbers and photos before approving.
 Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
 RADAR_MODEL defaults to openai/gpt-4.1-mini. Review failure stops delivery.
 Source labels, dates and final hashtags come from code. Article URLs are private.
-On main, changes to private_trends.py or scheduled_reviews.py trigger a no-send
+On main, changes to src/agent/private_trends.py or src/agent/scheduled_reviews.py trigger a no-send
 preview unless the deployment commit includes [verify-private]. That marker
 executes the scheduled private delivery path once, honoring history and cooldown.
 PR and manual no-send previews count candidates without secrets. Use the send
@@ -50,7 +50,7 @@ A new shortlist is evaluated immediately on a scan. An unchanged rejected
 shortlist is cached for an hour by a hash. More frequent checks can increase
 OpenRouter usage. After a delivery a listener runs for about 150 seconds,
 serialized with the existing polling job. Manual previews have no automatic publication.
-Adjust COOLDOWN and WINDOW in private_trends.py. No qualifying story means
+Adjust COOLDOWN and WINDOW in src/agent/private_trends.py. No qualifying story means
 no message. Public digests have separate history and may overlap.
 
 Confirmed sends and uncertain network outcomes are recorded to avoid blind retries. If the history
@@ -61,13 +61,13 @@ of IDs. Earlier commits remain in Git. The workflow serializes deliveries.
 ## Local checks with Python 3.12
 
     python -m unittest discover -s tests -p test_private_trends.py -v
-    python private_trends.py
+    python -m src.agent.private_trends
 
 Local preview uses OpenRouter if configured. No additional packages are required.
 
 ## Scheduled publication
 
-Only scheduled events pass --publish to scheduled_reviews.py. A manual dispatch
+Only scheduled events pass --publish to src/agent/scheduled_reviews.py. A manual dispatch
 with send enabled or a marked verification deployment still sends private
 drafts. Each public item requires affirmative review, a matching article and
 a supported Khmer lead. Optional points and impact require supporting spans.

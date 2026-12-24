@@ -4,7 +4,7 @@ on:
   schedule:
     # GitHub cron is UTC; Cambodia is UTC+7 year-round.
     # First delivery near 08:00 ICT; second run recovers late/missed starts.
-    # channel_digest.py records per-channel delivery by Cambodia calendar day.
+    # src/agent/channel_digest.py records per-channel delivery by Cambodia calendar day.
     - cron: '11 1 * * *'
     - cron: '41 1 * * *'
   workflow_dispatch:
@@ -21,17 +21,17 @@ on:
         default: false
   pull_request:
     paths:
-      - 'channel_digest.py'
-      - 'news_radar.py'
-      - 'config/channels.json'
+      - 'src/agent/channel_digest.py'
+      - 'src/agent/news_radar.py'
+      - 'data/channels.json'
       - 'tests/**'
       - '.github/workflows/channel-digests.yml'
   push:
     branches: [main]
     paths:
-      - 'channel_digest.py'
-      - 'news_radar.py'
-      - 'config/channels.json'
+      - 'src/agent/channel_digest.py'
+      - 'src/agent/news_radar.py'
+      - 'data/channels.json'
       - 'tests/**'
       - '.github/workflows/channel-digests.yml'
 
@@ -65,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Smoke test real RSS feeds without publishing
-        run: python channel_digest.py --dry-run --test-mode
+        run: python -m src.agent.channel_digest --dry-run --test-mode
       - name: Upload independent channel previews
         if: ${{ success() }}
         uses: actions/upload-artifact@v6
@@ -103,7 +103,7 @@ jobs:
           args=()
           if [ "$TEST_MODE" = 'true' ]; then args+=(--test-mode); fi
           if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
-          python channel_digest.py "${args[@]}"
+          python -m src.agent.channel_digest "${args[@]}"
       - name: Save digest previews
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
@@ -125,7 +125,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch --no-tags origin main
             git reset --hard origin/main
-            python channel_digest.py --merge-state "$snapshot"
+            python -m src.agent.channel_digest --merge-state "$snapshot"
             git add state/channel_seen.json
             if git diff --cached --quiet; then
               echo 'Delivery state already recorded'

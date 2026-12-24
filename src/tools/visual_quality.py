@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-DEFAULT_APPROVAL_FILE = Path(__file__).resolve().parent / "config" / "visual_editorial_approvals.json"
+DEFAULT_APPROVAL_FILE = Path(__file__).resolve().parents[2] / "data" / "visual_editorial_approvals.json"
 DISALLOWED_SQUARES = set("□▯▢▣☐■�")
 # Unsupported scripts shouldn't silently render as .notdef boxes in a Khmer poster.
 # The source article remains available in the linked full report.

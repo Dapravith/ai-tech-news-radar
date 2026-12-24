@@ -23,15 +23,15 @@ on:
         default: true
   pull_request:
     paths:
-      - 'cambodia_brief.py'
-      - 'news_radar.py'
+      - 'src/agent/cambodia_brief.py'
+      - 'src/agent/news_radar.py'
       - 'tests/**'
       - '.github/workflows/cambodia-brief.yml'
   push:
     branches: [main]
     paths:
-      - 'cambodia_brief.py'
-      - 'news_radar.py'
+      - 'src/agent/cambodia_brief.py'
+      - 'src/agent/news_radar.py'
       - 'tests/**'
       - '.github/workflows/cambodia-brief.yml'
 
@@ -65,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify live Cambodia publishers without Telegram
-        run: python cambodia_brief.py --dry-run --test-mode
+        run: python -m src.agent.cambodia_brief --dry-run --test-mode
       - uses: actions/upload-artifact@v6
         with:
           name: cambodia-news-preview
@@ -106,7 +106,7 @@ jobs:
           args=()
           if [ "$TEST_MODE" = 'true' ]; then args+=(--test-mode); fi
           if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
-          python cambodia_brief.py "${args[@]}"
+          python -m src.agent.cambodia_brief "${args[@]}"
       - name: Preserve report preview
         if: always()
         uses: actions/upload-artifact@v6
@@ -127,7 +127,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch --no-tags origin main
             git reset --hard origin/main
-            python cambodia_brief.py --merge-state "$snapshot"
+            python -m src.agent.cambodia_brief --merge-state "$snapshot"
             git add state/cambodia_seen.json
             if git diff --cached --quiet; then exit 0; fi
             git commit -m "chore: remember Cambodia news delivery [skip ci]"

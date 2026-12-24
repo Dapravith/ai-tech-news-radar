@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import cambodia_brief as brief
+from src.agent import cambodia_brief as brief
 
 AM = datetime(2026, 10, 26, 0, 23, tzinfo=timezone.utc)
 NOON = datetime(2026, 10, 26, 5, 23, tzinfo=timezone.utc)

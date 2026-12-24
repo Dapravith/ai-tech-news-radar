@@ -6,9 +6,9 @@ Publish a Khmer-language news poster plus a readable Telegram caption, modeled o
 ## Editions and isolation
 | Edition | Inputs | Output | Cadence proposal |
 | --- | --- | --- | --- |
-| Cambodia | Existing `cambodia_brief.py` vetted Cambodia publisher index | Khmer 3-story poster and Khmer caption | Morning / afternoon / evening, existing schedule |
-| Global | Existing `trending_radar.py` direct BBC/Guardian/DW and vetted publisher index | Khmer 3-story poster and caption | Daily, after morning source collection |
-| AI & software | Existing `news_radar.py` official technology feeds | Khmer 3-story poster and caption | Daily digest, not every 3-hour alert |
+| Cambodia | Existing `src/agent/cambodia_brief.py` vetted Cambodia publisher index | Khmer 3-story poster and Khmer caption | Morning / afternoon / evening, existing schedule |
+| Global | Existing `src/agent/trending_radar.py` direct BBC/Guardian/DW and vetted publisher index | Khmer 3-story poster and caption | Daily, after morning source collection |
+| AI & software | Existing `src/agent/news_radar.py` official technology feeds | Khmer 3-story poster and caption | Daily digest, not every 3-hour alert |
 | Gadget Friday | Original reporting from MacRumors, GSMArena, Android Authority **only when an original article is retrieved and dated** | Khmer weekly 3-story poster and caption | Friday, Asia/Phnom_Penh |
 
 Use **separate delivery-state keys per edition, local date, destination, and story IDs**. Keep existing publishers unchanged until visual publishing is tested. No cross-edition copy-paste or reuse of an old poster.
