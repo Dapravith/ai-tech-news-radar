@@ -41,6 +41,7 @@ def complete(system, user, *, key, model, max_tokens, temperature=0, timeout=40,
     payload = {
         "model": model, "temperature": temperature, "max_tokens": max_tokens,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "response_format": {"type": "json_object"},
     }
     body = json.dumps(payload).encode()
     started = time.monotonic()
