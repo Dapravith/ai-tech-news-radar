@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from src.agent import news_radar, private_trends as agent, visual_news
+from src.models.openrouter import complete
 
 
 class ModelSelectionTests(unittest.TestCase):
@@ -47,6 +48,12 @@ class ModelSelectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent.model(agent.WRITE, [])
         self.http.assert_not_called()
+
+    def test_complete_requests_structured_json_output(self):
+        complete("Return items", "Test", key="offline", model="google/gemini-3.5-flash",
+                 max_tokens=600)
+        payload = json.loads(self.http.call_args.args[0].data)
+        self.assertEqual(payload["response_format"], {"type": "json_object"})
 
     def test_unavailable_reviewer_blocks_publication(self):
         os.environ.update(RADAR_MODEL="gemini", RADAR_REVIEW_MODEL="claude")
