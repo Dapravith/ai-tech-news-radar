@@ -8,7 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from src.agent import news_radar
-from src.agent.news_radar import clean, normalize_url, parse_feed, score, select_items, build_message, render_news_report, ai_summarize, send_telegram
+from src.agent.news_radar import score, select_items, build_message, render_news_report, ai_summarize
+from src.api.media import send_telegram
+from src.tools.rss import clean, normalize_url, parse_feed
 from src.models.openrouter import parse_ai_response
 
 RSS = b'''<?xml version="1.0"?><rss version="2.0"><channel><title>News</title><item><title>New Kubernetes release</title><link>https://example.org/k8s?utm_source=rss</link><pubDate>Tue, 13 Oct 2026 02:00:00 GMT</pubDate><description>Cloud deployment improvements for developers.</description></item></channel></rss>'''
@@ -126,11 +128,11 @@ class NewsRadarTest(unittest.TestCase):
             notify.assert_not_called()
 
     def test_telegram_success_and_rejection(self):
-        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
+        with patch('src.api.media.urlopen', return_value=io.BytesIO(b'{"ok":true,"result":{"message_id":1}}')) as mock_send:
             send_telegram('Test', 'dummy-token', '123')
             mock_send.assert_called_once()
-        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":false}')):
-            with self.assertRaisesRegex(RuntimeError, 'Telegram rejected'):
+        with patch('src.api.media.urlopen', return_value=io.BytesIO(b'{"ok":false}')):
+            with self.assertRaisesRegex(RuntimeError, 'sendMessage rejected'):
                 send_telegram('Test', 'dummy-token', '123')
 
 
@@ -256,7 +258,7 @@ class NewsRadarTest(unittest.TestCase):
         self.assertIn('2026-10-14 06:45:58 ICT', build_message([], now, True, False))
 
     def test_telegram_html_parse_mode_is_enabled(self):
-        with patch('src.agent.news_radar.urlopen', return_value=io.BytesIO(b'{"ok":true}')) as mock_send:
+        with patch('src.api.media.urlopen', return_value=io.BytesIO(b'{"ok":true,"result":{"message_id":1}}')) as mock_send:
             send_telegram('<b>Report</b>', 'dummy-token', '123')
             data = json.loads(mock_send.call_args.args[0].data.decode('utf-8'))
             self.assertEqual(data['parse_mode'], 'HTML')

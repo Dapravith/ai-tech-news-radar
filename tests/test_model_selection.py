@@ -58,3 +58,53 @@ class ModelSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Khmer review failed"):
             agent.edit([dict(title="Tech", summary="A new software release.", category="Technology")])
         self.assertEqual(self.http.call_count, 2)
+
+
+class QualityGateTests(unittest.TestCase):
+    EVIDENCE = {label: dict(id=label, title="Tech", summary={"P1": "A new software release."})
+                for label in ("S1", "S2")}
+
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"RADAR_MODEL": "gemini", "RADAR_REVIEW_MODEL": "claude"},
+                                     clear=True))
+        self.model = self.enterContext(patch.object(agent, "model"))
+
+    def replies(self, *batches):
+        self.model.side_effect = [[dict(item, id=label) for label, item in batch] for batch in batches]
+
+    def test_coding_and_frontier_presets(self):
+        os.environ.update(RADAR_MODEL="Claude-Opus", RADAR_REVIEW_MODEL="codex", RADAR_VERIFY_MODEL="gemini-pro")
+        self.assertEqual([agent.role_model(prompt) for prompt in (agent.WRITE, agent.REVIEW, agent.VERIFY)],
+                         ["anthropic/claude-opus-5.6", "openai/gpt-5.3-codex", "google/gemini-4-argon"])
+
+    def test_verifier_is_off_unless_configured(self):
+        self.replies([("S1", {"title": "Draft"})], [("S1", {"approved": True})])
+        self.assertEqual(list(agent.review_drafts(self.EVIDENCE)), ["S1"])
+        self.assertEqual(self.model.call_count, 2)
+
+    def test_verifier_must_confirm_each_approved_copy(self):
+        os.environ["RADAR_VERIFY_MODEL"] = "claude-opus"
+        self.replies([("S1", {"title": "A"}), ("S2", {"title": "B"})],
+                     [("S1", {"approved": True, "title": "A"}), ("S2", {"approved": True, "title": "B"})],
+                     [("S1", {"approved": True}), ("S2", {"approved": "yes"})])
+        self.assertEqual(list(agent.review_drafts(self.EVIDENCE)), ["S1"])
+        prompt, copies, model_id = self.model.call_args.args
+        self.assertEqual((prompt, model_id), (agent.VERIFY, "anthropic/claude-opus-5.6"))
+        self.assertNotIn("approved", copies[0]["draft"])
+
+    def test_reply_naming_unknown_story_rejects_batch(self):
+        self.replies([("S1", {"title": "A"})], [("S1", {"approved": True}), ("S9", {"approved": True})])
+        self.assertEqual(agent.review_drafts(self.EVIDENCE), {})
+
+    def test_reply_with_unhashable_id_rejects_batch_without_crashing(self):
+        self.model.side_effect = [[{"id": ["S1"], "title": "A"}]]
+        self.assertEqual(agent.review_drafts(self.EVIDENCE), {})
+
+    def test_pass_rates_are_recorded_per_stage(self):
+        from src.harness import trace
+        self.replies([("S1", {"title": "A"})], [("S1", {"approved": False})])
+        trace.start()
+        agent.review_drafts(self.EVIDENCE)
+        gates = trace.stop()["quality_gates"]
+        self.assertEqual([(g["stage"], g["model"], g["pass_rate"]) for g in gates],
+                         [("write", "google/gemini-3.5-flash", 0.5), ("review", "anthropic/claude-sonnet-4.6", 0.0)])

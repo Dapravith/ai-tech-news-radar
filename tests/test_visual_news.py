@@ -109,7 +109,7 @@ class StoryTrustTests(unittest.TestCase):
         with (patch.object(v, "feeds_for", return_value=[
                     ("CamboJA News", "https://cambojanews.com/feed/"),
                     ("Kampuchea Thmey", "https://kampucheathmey.com/feed/")]),
-              patch.object(v.news_radar, "fetch_feed", side_effect=[[english], [khmer]])):
+              patch.object(v.rss, "fetch_feed", side_effect=[[english], [khmer]])):
             selected, _ = v.collect("cambodia", NOW, limit=2)
         self.assertEqual(len(selected), 2)
         self.assertEqual(selected[0]["source_language"], "km")
@@ -119,7 +119,7 @@ class StoryTrustTests(unittest.TestCase):
     def test_collect_partial_feed_failure_no_fabrication(self):
         with (patch.object(v, "feeds_for", return_value=[
                 ("Broken", "https://bad.invalid"), ("GitHub Blog", "https://github.blog/feed/")]),
-              patch.object(v.news_radar, "fetch_feed",
+              patch.object(v.rss, "fetch_feed",
                            side_effect=[OSError("offline"), [story()]])):
             selected, health = v.collect("tech", NOW)
         self.assertEqual(len(selected), 1)
@@ -127,7 +127,7 @@ class StoryTrustTests(unittest.TestCase):
 
     def test_all_feed_failures_block_publishing(self):
         with (patch.object(v, "feeds_for", return_value=[("Broken", "https://bad.invalid")]),
-              patch.object(v.news_radar, "fetch_feed", side_effect=OSError("offline"))):
+              patch.object(v.rss, "fetch_feed", side_effect=OSError("offline"))):
             with self.assertRaisesRegex(RuntimeError, "All configured RSS"):
                 v.collect("tech", NOW)
 

@@ -65,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify live Cambodia publishers without Telegram
-        run: python -m src.agent.cambodia_brief --dry-run --test-mode
+        run: python -m src.harness run cambodia_brief --dry-run --test-mode
       - uses: actions/upload-artifact@v6
         with:
           name: cambodia-news-preview
@@ -106,7 +106,7 @@ jobs:
           args=()
           if [ "$TEST_MODE" = 'true' ]; then args+=(--test-mode); fi
           if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
-          python -m src.agent.cambodia_brief "${args[@]}"
+          python -m src.harness run cambodia_brief "${args[@]}"
       - name: Preserve report preview
         if: always()
         uses: actions/upload-artifact@v6

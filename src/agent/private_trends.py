@@ -15,11 +15,12 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
 from urllib.request import Request, urlopen
 
-from src.agent.news_radar import (TZ_KH, clean, feed_entries, normalize_url,
-                        parse_datetime, send_telegram, tagname)
+from src.tools.clock import TZ_KH
+from src.tools.rss import clean, feed_entries, parse_datetime, tagname
 from src.models.openrouter import complete, selected_model
-from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, WRITE
-from src.api.media import publisher_image, entry_photo, private_photo, telegram
+from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, VERIFY, WRITE
+from src.harness.trace import record_gate
+from src.api.media import entry_photo, private_photo, publisher_image, send_telegram, telegram
 from src.agent.trending_radar import FEEDS, load_state, select_stories, utc_now
 
 WINDOW = timedelta(hours=3)
@@ -254,15 +255,29 @@ def resolve_quotes(item, sources):
     return result
 
 
-def model(prompt, data):
-    task = ("Write the top eligible technology news in Khmer from these records. "
-            if prompt == WRITE else "Proofread and verify these drafts in Khmer. ")
-    model_id = selected_model("RADAR_MODEL", "chatgpt")
+TASKS = {
+    WRITE: "Write the top eligible technology news in Khmer from these records. ",
+    REVIEW: "Proofread and verify these drafts in Khmer. ",
+    VERIFY: "Fact-check these approved Khmer drafts against their evidence. ",
+}
+
+
+def role_model(prompt):
+    """Reviewer defaults to the writer. Verification runs only when RADAR_VERIFY_MODEL is set."""
+    writer = selected_model("RADAR_MODEL", "chatgpt")
+    if prompt == WRITE:
+        return writer
     if prompt == REVIEW:
-        model_id = selected_model("RADAR_REVIEW_MODEL", model_id)
-    return complete(prompt + COPY_RULES + EVIDENCE_RULES, task + json.dumps(data, ensure_ascii=False),
+        return selected_model("RADAR_REVIEW_MODEL", writer)
+    if os.getenv("RADAR_VERIFY_MODEL", "").strip():
+        return selected_model("RADAR_VERIFY_MODEL", writer)
+    return None
+
+
+def model(prompt, data, model_id=None):
+    return complete(prompt + COPY_RULES + EVIDENCE_RULES, TASKS[prompt] + json.dumps(data, ensure_ascii=False),
                     key=os.environ["OPENROUTER_API_KEY"].strip(),
-                    model=model_id, max_tokens=2400)
+                    model=model_id or role_model(prompt), max_tokens=2400)
 
 
 def numbers(text):
@@ -461,24 +476,41 @@ def render(row, item, *, brief=False, full=False):
 
 
 def unique_responses(responses, labels):
-    """Reject ambiguous drafts and conflicting verdicts before checking approval."""
+    """Reject the whole reply if it names a story that was never sent; skip duplicated IDs."""
+    ids = [item.get('id') if isinstance(item, dict) else None for item in responses]
+    if any(not isinstance(item_id, str) or item_id not in labels for item_id in ids):
+        logging.warning('Model reply contained unknown or malformed items; batch rejected')
+        return
     for label in labels:
-        matches = [item for item in responses if isinstance(item, dict) and item.get('id') == label]
-        if len(matches) == 1:
-            yield label, matches[0]
+        if ids.count(label) == 1:
+            yield label, responses[ids.index(label)]
+
+
+def gate(stage, model_id, passed, total):
+    logging.info('%s (%s): %d of %d passed', stage, model_id, len(passed), total)
+    record_gate(stage, model_id, len(passed), total)
+    return passed
 
 
 def review_drafts(evidence):
-    proposed = model(WRITE, list(evidence.values()))
-    drafts = {label: draft for label, draft in unique_responses(proposed, evidence)
-              if isinstance(draft.get('title'), str)}
-    logging.info('Candidates %d, proposed %d, matched %d', len(evidence), len(proposed), len(drafts))
+    writer, reviewer, verifier = role_model(WRITE), role_model(REVIEW), role_model(VERIFY)
+    proposed = model(WRITE, list(evidence.values()), writer)
+    drafts = gate('write', writer, {label: draft for label, draft in unique_responses(proposed, evidence)
+                                    if isinstance(draft.get('title'), str)}, len(evidence))
     if not drafts:
         return {}
-    requests = [dict(evidence=evidence[label], draft=draft) for label, draft in drafts.items()]
-    verdicts = model(REVIEW, requests)
-    return {label: verdict for label, verdict in unique_responses(verdicts, drafts)
-            if verdict.get('approved') is True}
+    verdicts = model(REVIEW, [dict(evidence=evidence[label], draft=draft) for label, draft in drafts.items()],
+                     reviewer)
+    approved = gate('review', reviewer, {label: verdict for label, verdict in unique_responses(verdicts, drafts)
+                                         if verdict.get('approved') is True}, len(drafts))
+    if not approved or verifier is None:
+        return approved
+    copies = [dict(evidence=evidence[label], draft={k: v for k, v in copy.items() if k != 'approved'})
+              for label, copy in approved.items()]
+    confirmed = {label for label, check in unique_responses(model(VERIFY, copies, verifier), approved)
+                 if check.get('approved') is True}
+    return gate('verify', verifier, {label: copy for label, copy in approved.items() if label in confirmed},
+                len(approved))
 
 
 def edit(rows, *, brief=False, revision=None, full=False):
@@ -502,7 +534,7 @@ def edit(rows, *, brief=False, revision=None, full=False):
             text = render(stories[label], verified, brief=brief, full=full)
             if text:
                 output.append(dict(stories[label], text=text))
-        logging.info('Approved %d, validated %d', len(approved), len(output))
+        gate('local checks', 'local', output, len(approved))
         for story in output[1:]:
             if story['category'] != output[0]['category']:
                 return [output[0], story]
@@ -659,10 +691,15 @@ def save_state(path, seen, stamp):
     tmp.replace(path)
 
 
-if __name__ == "__main__":
+def main():
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--send", action="store_true")
     parser.add_argument("--state", type=Path, default=Path("out/private_seen.json"))
     args = parser.parse_args()
     run(args.state, args.send)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -34,6 +34,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
+          RADAR_VERIFY_MODEL: ${{ vars.RADAR_VERIFY_MODEL }}
           RADAR_SETUP: ${{ github.event_name != 'schedule' && 'true' || 'false' }}
         run: |
           if [ -z "$RADAR_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
@@ -41,4 +42,4 @@ jobs:
             if [ "$RADAR_SETUP" = true ]; then exit 1; fi
             exit 0
           fi
-          python -m src.api.radar_bot
+          python -m src.harness run radar_bot

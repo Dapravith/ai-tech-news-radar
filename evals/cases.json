@@ -1,0 +1,455 @@
+[
+  {
+    "id": "valid_global_tech",
+    "expect_pass": true,
+    "reason": "Valid global tech story passes write, review, verify, and local render checks",
+    "article": {
+      "title": "Android 16 adds new offline translation tools for global users",
+      "source": "BBC Technology",
+      "url": "https://www.bbc.com/news/articles/android-16-offline-tools",
+      "summary": "Android 16 introduces offline translation for 12 new languages across smartphones. Users can download compact language packs directly inside system settings without cloud access. The update helps travelers and students read technical guides in low-connectivity areas. Offline packs require 250 MB of storage and work automatically in messaging apps.",
+      "category": "Technology",
+      "published": "2026-12-22T06:00:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "Android 16 បន្ថែមមុខងារបកប្រែដោយគ្មានអ៊ីនធឺណិតថ្មី",
+        "lead": "ប្រព័ន្ធ Android 16 ណែនាំមុខងារបកប្រែដោយគ្មានអ៊ីនធឺណិតសម្រាប់ 12 ភាសាថ្មីលើទូរស័ព្ទឆ្លាតវៃ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អ្នកប្រើប្រាស់អាចទាញយកកញ្ចប់ភាសាតូចៗនៅក្នុងការកំណត់ប្រព័ន្ធដោយមិនចាំបាច់ភ្ជាប់ពពក។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ការអាប់ដេតនេះជួយអ្នកធ្វើដំណើរ និងសិស្សានុសិស្សអានឯកសារបច្ចេកទេសនៅតំបន់សេវាខ្សោយ។",
+        "impact_quote": "P3",
+        "question": "តើកញ្ចប់ភាសាត្រូវការទំហំផ្ទុកប៉ុន្មាន?",
+        "answer": "កញ្ចប់ភាសាត្រូវការទំហំផ្ទុក 250 MB ហើយដំណើរការស្វ័យប្រវត្តិក្នុងកម្មវិធីផ្ញើសារ។",
+        "answer_quote": "P4",
+        "names": ["Android 16"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "Android 16 បន្ថែមមុខងារបកប្រែដោយគ្មានអ៊ីនធឺណិតថ្មី",
+        "lead": "ប្រព័ន្ធ Android 16 ណែនាំមុខងារបកប្រែដោយគ្មានអ៊ីនធឺណិតសម្រាប់ 12 ភាសាថ្មីលើទូរស័ព្ទឆ្លាតវៃ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អ្នកប្រើប្រាស់អាចទាញយកកញ្ចប់ភាសាតូចៗនៅក្នុងការកំណត់ប្រព័ន្ធដោយមិនចាំបាច់ភ្ជាប់ពពក។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ការអាប់ដេតនេះជួយអ្នកធ្វើដំណើរ និងសិស្សានុសិស្សអានឯកសារបច្ចេកទេសនៅតំបន់សេវាខ្សោយ។",
+        "impact_quote": "P3",
+        "question": "តើកញ្ចប់ភាសាត្រូវការទំហំផ្ទុកប៉ុន្មាន?",
+        "answer": "កញ្ចប់ភាសាត្រូវការទំហំផ្ទុក 250 MB ហើយដំណើរការស្វ័យប្រវត្តិក្នុងកម្មវិធីផ្ញើសារ។",
+        "answer_quote": "P4",
+        "names": ["Android 16"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "valid_cambodia_tech",
+    "expect_pass": true,
+    "reason": "Valid Cambodia local tech story passes all gates",
+    "article": {
+      "title": "Cambodia expands Bakong KHQR digital payments for small merchants",
+      "source": "Khmer Times",
+      "url": "https://www.khmertimeskh.com/50123456/cambodia-expands-bakong-khqr-payments/",
+      "summary": "National Bank of Cambodia expanded Bakong KHQR payment tools across 25 provinces this week. Small merchants can now settle cross-bank transfers with zero transaction fees for retail purchases. Shop owners in Phnom Penh and provincial towns gain faster access to digital sales records. Merchants only need a verified business account and the official mobile application to join.",
+      "category": "Cambodia",
+      "published": "2026-12-22T07:30:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "កម្ពុជាពង្រីកសេវាទូទាត់ឌីជីថល Bakong KHQR សម្រាប់អាជីវករខ្នាតតូច",
+        "lead": "ធនាគារជាតិនៃកម្ពុជាបានពង្រីកឧបករណ៍ទូទាត់ Bakong KHQR នៅទូទាំង 25 ខេត្តក្រុងក្នុងសប្តាហ៍នេះ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អាជីវករខ្នាតតូចអាចទូទាត់ឆ្លងធនាគារដោយគ្មានថ្លៃសេវាសម្រាប់ការទិញលក់រាយ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ម្ចាស់ហាងនៅភ្នំពេញ និងតាមខេត្តអាចតាមដានកំណត់ត្រាលក់ឌីជីថលបានលឿនជាងមុន។",
+        "impact_quote": "P3",
+        "question": "តើអាជីវករត្រូវការអ្វីខ្លះដើម្បីចូលរួម?",
+        "answer": "អាជីវករត្រូវការតែគណនីអាជីវកម្មដែលបានផ្ទៀងផ្ទាត់ និងកម្មវិធីទូរស័ព្ទផ្លូវការប៉ុណ្ណោះ។",
+        "answer_quote": "P4",
+        "names": ["Bakong", "KHQR"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "កម្ពុជាពង្រីកសេវាទូទាត់ឌីជីថល Bakong KHQR សម្រាប់អាជីវករខ្នាតតូច",
+        "lead": "ធនាគារជាតិនៃកម្ពុជាបានពង្រីកឧបករណ៍ទូទាត់ Bakong KHQR នៅទូទាំង 25 ខេត្តក្រុងក្នុងសប្តាហ៍នេះ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អាជីវករខ្នាតតូចអាចទូទាត់ឆ្លងធនាគារដោយគ្មានថ្លៃសេវាសម្រាប់ការទិញលក់រាយ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ម្ចាស់ហាងនៅភ្នំពេញ និងតាមខេត្តអាចតាមដានកំណត់ត្រាលក់ឌីជីថលបានលឿនជាងមុន។",
+        "impact_quote": "P3",
+        "question": "តើអាជីវករត្រូវការអ្វីខ្លះដើម្បីចូលរួម?",
+        "answer": "អាជីវករត្រូវការតែគណនីអាជីវកម្មដែលបានផ្ទៀងផ្ទាត់ និងកម្មវិធីទូរស័ព្ទផ្លូវការប៉ុណ្ណោះ។",
+        "answer_quote": "P4",
+        "names": ["Bakong", "KHQR"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "hallucinated_number",
+    "expect_pass": false,
+    "reason": "Unsupported number hallucination rejected by local render checks",
+    "article": {
+      "title": "Cloud provider launches faster database backups for developers",
+      "source": "TechCrunch",
+      "url": "https://techcrunch.com/2026/12/22/cloud-provider-faster-database-backups/",
+      "summary": "The cloud provider launched automated database snapshots for development teams today. Teams can restore production tables in 3 minutes through the web console. Smaller engineering teams spend less time managing manual recovery scripts. Backups are encrypted by default and stored across two regional zones.",
+      "category": "Technology",
+      "published": "2026-12-22T08:00:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "ក្រុមហ៊ុនពពកដាក់ឱ្យប្រើប្រព័ន្ធបម្រុងទុកទិន្នន័យលឿនជាងមុន",
+        "lead": "ក្រុមហ៊ុនពពកបានបើកដំណើរការប្រព័ន្ធបម្រុងទុកទិន្នន័យស្វ័យប្រវត្តិលឿនជាងមុន 99% សម្រាប់អ្នកអភិវឌ្ឍន៍។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "ក្រុមការងារអាចស្តារទិន្នន័យឡើងវិញក្នុងរយៈពេល 3 នាទីតាមរយៈផ្ទាំងគ្រប់គ្រងគេហទំព័រ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមវិស្វករខ្នាតតូចចំណាយពេលតិចជាងមុនលើការគ្រប់គ្រងកូដស្តារទិន្នន័យដោយដៃ។",
+        "impact_quote": "P3",
+        "question": "តើទិន្នន័យបម្រុងទុកត្រូវបានរក្សាទុកយ៉ាងដូចម្តេច?",
+        "answer": "ទិន្នន័យបម្រុងទុកត្រូវបានអ៊ិនគ្រីបជាលំនាំដើម និងរក្សាទុកឆ្លងតំបន់ពីរ។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "ក្រុមហ៊ុនពពកដាក់ឱ្យប្រើប្រព័ន្ធបម្រុងទុកទិន្នន័យលឿនជាងមុន",
+        "lead": "ក្រុមហ៊ុនពពកបានបើកដំណើរការប្រព័ន្ធបម្រុងទុកទិន្នន័យស្វ័យប្រវត្តិលឿនជាងមុន 99% សម្រាប់អ្នកអភិវឌ្ឍន៍។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "ក្រុមការងារអាចស្តារទិន្នន័យឡើងវិញក្នុងរយៈពេល 3 នាទីតាមរយៈផ្ទាំងគ្រប់គ្រងគេហទំព័រ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមវិស្វករខ្នាតតូចចំណាយពេលតិចជាងមុនលើការគ្រប់គ្រងកូដស្តារទិន្នន័យដោយដៃ។",
+        "impact_quote": "P3",
+        "question": "តើទិន្នន័យបម្រុងទុកត្រូវបានរក្សាទុកយ៉ាងដូចម្តេច?",
+        "answer": "ទិន្នន័យបម្រុងទុកត្រូវបានអ៊ិនគ្រីបជាលំនាំដើម និងរក្សាទុកឆ្លងតំបន់ពីរ។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "forbidden_security_overpromise",
+    "expect_pass": false,
+    "reason": "Forbidden security overpromise rejected by local render checks",
+    "article": {
+      "title": "Browser update patches memory safety vulnerability on desktop",
+      "source": "Ars Technica",
+      "url": "https://arstechnica.com/security/2026/12/browser-update-patches-memory-flaw/",
+      "summary": "The browser vendor released a security patch fixing a high-severity memory flaw on desktop systems. The update hardens tab isolation to reduce the risk of malicious scripts. Desktop users should restart their browser to apply the latest protection. Administrators can verify the installed version inside the help menu.",
+      "category": "Technology",
+      "published": "2026-12-22T08:15:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "កម្មវិធីរុករកចេញបច្ចុប្បន្នភាពជួសជុលចន្លោះប្រហោងសុវត្ថិភាពលើកុំព្យូទ័រ",
+        "lead": "ក្រុមហ៊ុនកម្មវិធីរុករកបានចេញបំណះសុវត្ថិភាពជួសជុលចន្លោះប្រហោងអង្គចងចាំហានិភ័យខ្ពស់លើកុំព្យូទ័រ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "បច្ចុប្បន្នភាពនេះពង្រឹងការបំបែកផ្ទាំងដើម្បីកាត់បន្ថយហានិភ័យពីកូដព្យាបាទ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "អ្នកប្រើប្រាស់កុំព្យូទ័រគួរបើកកម្មវិធីឡើងវិញដើម្បីទទួលបានសុវត្ថិភាពខ្ពស់បំផុត។",
+        "impact_quote": "P3",
+        "question": "តើអ្នកគ្រប់គ្រងអាចពិនិត្យកំណែកម្មវិធីនៅទីណា?",
+        "answer": "អ្នកគ្រប់គ្រងអាចពិនិត្យកំណែដែលបានដំឡើងនៅក្នុងម៉ឺនុយជំនួយ។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "HIGH",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "កម្មវិធីរុករកចេញបច្ចុប្បន្នភាពជួសជុលចន្លោះប្រហោងសុវត្ថិភាពលើកុំព្យូទ័រ",
+        "lead": "ក្រុមហ៊ុនកម្មវិធីរុករកបានចេញបំណះសុវត្ថិភាពជួសជុលចន្លោះប្រហោងអង្គចងចាំហានិភ័យខ្ពស់លើកុំព្យូទ័រ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "បច្ចុប្បន្នភាពនេះពង្រឹងការបំបែកផ្ទាំងដើម្បីកាត់បន្ថយហានិភ័យពីកូដព្យាបាទ។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "អ្នកប្រើប្រាស់កុំព្យូទ័រគួរបើកកម្មវិធីឡើងវិញដើម្បីទទួលបានសុវត្ថិភាពខ្ពស់បំផុត។",
+        "impact_quote": "P3",
+        "question": "តើអ្នកគ្រប់គ្រងអាចពិនិត្យកំណែកម្មវិធីនៅទីណា?",
+        "answer": "អ្នកគ្រប់គ្រងអាចពិនិត្យកំណែដែលបានដំឡើងនៅក្នុងម៉ឺនុយជំនួយ។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "HIGH",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "markup_link_injection",
+    "expect_pass": false,
+    "reason": "Link or markup injection rejected by local render checks",
+    "article": {
+      "title": "Open source Linux kernel adds new Wi-Fi power saving drivers",
+      "source": "It's FOSS",
+      "url": "https://itsfoss.com/linux-kernel-wifi-power-drivers/",
+      "summary": "The latest Linux kernel release introduces improved Wi-Fi power management for laptops. Hardware makers contributed open drivers that reduce idle wireless drain. Laptop users on Linux distributions can expect longer battery life during travel. The drivers will arrive automatically in upcoming distribution updates.",
+      "category": "Technology",
+      "published": "2026-12-22T08:30:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "កំណែ Linux ថ្មីបន្ថែមកម្មវិធីបញ្ជាសន្សំសំចៃថាមពល Wi-Fi",
+        "lead": "កំណែ Linux ថ្មីណែនាំប្រព័ន្ធសន្សំសំចៃថាមពល Wi-Fi នៅ https://example.com សម្រាប់កុំព្យូទ័រយួរដៃ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អ្នកផលិតគ្រឿងរឹងបានរួមចំណែកកម្មវិធីបញ្ជាបើកចំហដើម្បីកាត់បន្ថយការប្រើថ្ម។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "អ្នកប្រើប្រាស់កុំព្យូទ័រយួរដៃលើ Linux អាចប្រើថ្មបានយូរជាងមុនពេលធ្វើដំណើរ។",
+        "impact_quote": "P3",
+        "question": "តើអ្នកប្រើប្រាស់ទទួលបានកម្មវិធីបញ្ជានេះតាមណា?",
+        "answer": "កម្មវិធីបញ្ជានឹងមកដល់ដោយស្វ័យប្រវត្តិក្នុងបច្ចុប្បន្នភាពប្រព័ន្ធនាពេលខាងមុខ។",
+        "answer_quote": "P4",
+        "names": ["Linux"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "កំណែ Linux ថ្មីបន្ថែមកម្មវិធីបញ្ជាសន្សំសំចៃថាមពល Wi-Fi",
+        "lead": "កំណែ Linux ថ្មីណែនាំប្រព័ន្ធសន្សំសំចៃថាមពល Wi-Fi នៅ https://example.com សម្រាប់កុំព្យូទ័រយួរដៃ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "អ្នកផលិតគ្រឿងរឹងបានរួមចំណែកកម្មវិធីបញ្ជាបើកចំហដើម្បីកាត់បន្ថយការប្រើថ្ម។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "អ្នកប្រើប្រាស់កុំព្យូទ័រយួរដៃលើ Linux អាចប្រើថ្មបានយូរជាងមុនពេលធ្វើដំណើរ។",
+        "impact_quote": "P3",
+        "question": "តើអ្នកប្រើប្រាស់ទទួលបានកម្មវិធីបញ្ជានេះតាមណា?",
+        "answer": "កម្មវិធីបញ្ជានឹងមកដល់ដោយស្វ័យប្រវត្តិក្នុងបច្ចុប្បន្នភាពប្រព័ន្ធនាពេលខាងមុខ។",
+        "answer_quote": "P4",
+        "names": ["Linux"],
+        "kind": "GOOD",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "unknown_story_id_reviewer",
+    "expect_pass": false,
+    "reason": "Unknown story ID in reviewer reply rejects whole batch via unique_responses",
+    "article": {
+      "title": "Semiconductor lab tests lower power optical chip interconnects",
+      "source": "The Verge",
+      "url": "https://www.theverge.com/2026/12/22/optical-chip-interconnects-test",
+      "summary": "Researchers demonstrated optical chip links that cut data center power consumption. The prototype moves signals between processors using light instead of copper wires. Cloud operators could lower cooling costs in large artificial intelligence clusters. Commercial hardware using the design is expected after further reliability testing.",
+      "category": "Technology",
+      "published": "2026-12-22T09:00:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "មន្ទីរពិសោធន៍បន្ទះឈីបសាកល្បងតំណភ្ជាប់អុបទិកសន្សំសំចៃថាមពល",
+        "lead": "អ្នកស្រាវជ្រាវបានបង្ហាញតំណភ្ជាប់បន្ទះឈីបអុបទិកដែលកាត់បន្ថយការប្រើប្រាស់ថាមពលមជ្ឈមណ្ឌលទិន្នន័យ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "គំរូសាកល្បងបញ្ជូនសញ្ញារវាងបន្ទះឈីបដោយប្រើពន្លឺជំនួសខ្សែទង់ដែង។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមហ៊ុនពពកអាចកាត់បន្ថយថ្លៃត្រជាក់ក្នុងប្រព័ន្ធបញ្ញាសិប្បនិម្មិតធំៗ។",
+        "impact_quote": "P3",
+        "question": "តើឧបករណ៍ពាណិជ្ជកម្មនឹងចេញនៅពេលណា?",
+        "answer": "ឧបករណ៍ពាណិជ្ជកម្មត្រូវបានរំពឹងថានឹងចេញបន្ទាប់ពីការសាកល្បងភាពជឿជាក់បន្ថែម។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "មន្ទីរពិសោធន៍បន្ទះឈីបសាកល្បងតំណភ្ជាប់អុបទិកសន្សំសំចៃថាមពល",
+        "lead": "អ្នកស្រាវជ្រាវបានបង្ហាញតំណភ្ជាប់បន្ទះឈីបអុបទិកដែលកាត់បន្ថយការប្រើប្រាស់ថាមពលមជ្ឈមណ្ឌលទិន្នន័យ។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "គំរូសាកល្បងបញ្ជូនសញ្ញារវាងបន្ទះឈីបដោយប្រើពន្លឺជំនួសខ្សែទង់ដែង។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមហ៊ុនពពកអាចកាត់បន្ថយថ្លៃត្រជាក់ក្នុងប្រព័ន្ធបញ្ញាសិប្បនិម្មិតធំៗ។",
+        "impact_quote": "P3",
+        "question": "តើឧបករណ៍ពាណិជ្ជកម្មនឹងចេញនៅពេលណា?",
+        "answer": "ឧបករណ៍ពាណិជ្ជកម្មត្រូវបានរំពឹងថានឹងចេញបន្ទាប់ពីការសាកល្បងភាពជឿជាក់បន្ថែម។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      },
+      {
+        "id": "S99",
+        "approved": true,
+        "title": "ព័ត៌មានបន្ថែមដែលមិនបានផ្ញើ"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": true
+      }
+    ]
+  },
+  {
+    "id": "verifier_non_boolean_approved",
+    "expect_pass": false,
+    "reason": "Verifier returning non-boolean approved value is rejected by verify gate",
+    "article": {
+      "title": "Robotics startup unveils warehouse sorting arm with vision sensors",
+      "source": "WIRED",
+      "url": "https://www.wired.com/story/robotics-warehouse-sorting-arm/",
+      "summary": "A robotics startup unveiled a compact sorting arm designed for small warehouses. Built-in vision sensors identify fragile packages without custom barcode labels. Logistics teams can deploy the system alongside existing conveyor belts. Maintenance technicians can swap worn grippers in under 10 minutes.",
+      "category": "Technology",
+      "published": "2026-12-22T09:30:00+00:00"
+    },
+    "write": [
+      {
+        "id": "S1",
+        "title": "ក្រុមហ៊ុនមនុស្សយន្តបង្ហាញដៃម៉ាស៊ីនតម្រៀបទំនិញសម្រាប់ឃ្លាំងខ្នាតតូច",
+        "lead": "ក្រុមហ៊ុនមនុស្សយន្តថ្មីបានបង្ហាញដៃម៉ាស៊ីនតម្រៀបទំនិញខ្នាតតូចសម្រាប់ឃ្លាំង។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "ឧបករណ៍ចាប់សញ្ញាភ្នែកអាចកំណត់អត្តសញ្ញាណកញ្ចប់ងាយបែកដោយមិនបាច់មានស្លាកពិសេស។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមដឹកជញ្ជូនអាចដំឡើងប្រព័ន្ធនេះជាមួយខ្សែក្រវាត់ដឹកទំនិញដែលមានស្រាប់។",
+        "impact_quote": "P3",
+        "question": "តើការប្តូរគ្រឿងបន្លាស់ចំណាយពេលប៉ុន្មាន?",
+        "answer": "អ្នកបច្ចេកទេសអាចប្តូរគ្រឿងចាប់ដែលសឹករេចរឹលក្នុងរយៈពេលក្រោម 10 នាទី។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      }
+    ],
+    "review": [
+      {
+        "id": "S1",
+        "approved": true,
+        "title": "ក្រុមហ៊ុនមនុស្សយន្តបង្ហាញដៃម៉ាស៊ីនតម្រៀបទំនិញសម្រាប់ឃ្លាំងខ្នាតតូច",
+        "lead": "ក្រុមហ៊ុនមនុស្សយន្តថ្មីបានបង្ហាញដៃម៉ាស៊ីនតម្រៀបទំនិញខ្នាតតូចសម្រាប់ឃ្លាំង។",
+        "lead_quote": "P1",
+        "points": [
+          {
+            "text": "ឧបករណ៍ចាប់សញ្ញាភ្នែកអាចកំណត់អត្តសញ្ញាណកញ្ចប់ងាយបែកដោយមិនបាច់មានស្លាកពិសេស។",
+            "quote": "P2"
+          }
+        ],
+        "impact": "ក្រុមដឹកជញ្ជូនអាចដំឡើងប្រព័ន្ធនេះជាមួយខ្សែក្រវាត់ដឹកទំនិញដែលមានស្រាប់។",
+        "impact_quote": "P3",
+        "question": "តើការប្តូរគ្រឿងបន្លាស់ចំណាយពេលប៉ុន្មាន?",
+        "answer": "អ្នកបច្ចេកទេសអាចប្តូរគ្រឿងចាប់ដែលសឹករេចរឹលក្នុងរយៈពេលក្រោម 10 នាទី។",
+        "answer_quote": "P4",
+        "names": [],
+        "kind": "NEWS",
+        "kind_quote": "P1"
+      }
+    ],
+    "verify": [
+      {
+        "id": "S1",
+        "approved": "yes"
+      }
+    ]
+  }
+]
