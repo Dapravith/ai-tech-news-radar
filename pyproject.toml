@@ -1,0 +1,19 @@
+[project]
+name = "ai-tech-news-radar"
+version = "0.1.0"
+description = "Scheduled AI and tech news radar agents with Khmer review gates"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+visual = ["Pillow==13.0.0", "fonttools==4.60.2"]
+dev = ["ruff"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501", "E701", "E702"]

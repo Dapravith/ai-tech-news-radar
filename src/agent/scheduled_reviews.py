@@ -21,7 +21,7 @@ def deliver(path, *, publish=False):
     return bot.drafts
 
 
-if __name__ == "__main__":
+def main():
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", required=True, type=Path)
@@ -31,3 +31,8 @@ if __name__ == "__main__":
     if os.getenv('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as outputs:
             print(f'drafts={count}', file=outputs)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

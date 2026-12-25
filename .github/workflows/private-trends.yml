@@ -39,11 +39,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
-      - run: python -m src.agent.private_trends
+      - run: python -m src.harness run private_trends
         env:
           OPENROUTER_API_KEY: ${{ github.event_name == 'push' && secrets.OPENROUTER_API_KEY || '' }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
+          RADAR_VERIFY_MODEL: ${{ vars.RADAR_VERIFY_MODEL }}
 
   deliver:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
@@ -77,15 +78,16 @@ jobs:
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
+          RADAR_VERIFY_MODEL: ${{ vars.RADAR_VERIFY_MODEL }}
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
-            python -m src.agent.scheduled_reviews --state "$STATE" --publish
+            python -m src.harness run scheduled_reviews --state "$STATE" --publish
           else
-            python -m src.agent.scheduled_reviews --state "$STATE"
+            python -m src.harness run scheduled_reviews --state "$STATE"
           fi
       - name: Persist delivery hashes and rejected shortlist fingerprints
         if: ${{ !cancelled() && (steps.drafts.outcome == 'success' || steps.drafts.outcome == 'failure') }}
@@ -127,4 +129,5 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
-        run: python -m src.api.radar_bot
+          RADAR_VERIFY_MODEL: ${{ vars.RADAR_VERIFY_MODEL }}
+        run: python -m src.harness run radar_bot

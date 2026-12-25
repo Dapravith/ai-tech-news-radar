@@ -135,7 +135,7 @@ jobs:
       - name: Fetch CURRENT ORIGINAL PUBLISHER RSS and render without Telegram credentials
         id: rss
         continue-on-error: true   # External feed availability is a separate canary, not a glyph QA gate.
-        run: python -m src.agent.visual_news --edition ${{ matrix.edition }} --dry-run
+        run: python -m src.harness run visual_news --edition ${{ matrix.edition }} --dry-run
       - name: Report external source outage without hiding quality results
         if: steps.rss.outcome == 'failure'
         run: |
@@ -245,12 +245,12 @@ jobs:
             export VISUAL_NEWS_PRIVATE_CHAT_ID="$PRIVATE_CHAT"
           fi
           if [ "$DRY" = 'true' ]; then
-            python -m src.agent.visual_news --edition "$EDITION" --dry-run
+            python -m src.harness run visual_news --edition "$EDITION" --dry-run
           elif [ "$PRIVATE_ONLY" = 'true' ]; then
-            python -m src.agent.visual_news --edition "$EDITION" --test-mode
+            python -m src.harness run visual_news --edition "$EDITION" --test-mode
           else
             export VISUAL_REQUIRE_KHMER=true
-            python -m src.agent.visual_news --edition "$EDITION"
+            python -m src.harness run visual_news --edition "$EDITION"
           fi
       - name: Preserve PNG and full Khmer report
         if: always() && steps.mode.outputs.active == 'true'

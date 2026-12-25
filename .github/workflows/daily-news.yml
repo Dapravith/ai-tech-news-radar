@@ -50,6 +50,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
+      - name: Preflight every agent
+        run: python -m src.harness check
 
   rss-preview:
     if: github.event_name == 'pull_request'
@@ -63,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Collect real headlines without publishing
-        run: python -m src.agent.news_radar --dry-run --test-mode
+        run: python -m src.harness run news_radar --dry-run --test-mode
       - name: Upload preview
         uses: actions/upload-artifact@v6
         with:
@@ -111,10 +113,10 @@ jobs:
 
           if [ "$TEST_MODE" = "true" ]; then
             echo "Running TEST mode..."
-            python -m src.agent.news_radar --test-mode
+            python -m src.harness run news_radar --test-mode
           else
             echo "Running scheduled news monitoring..."
-            python -m src.agent.news_radar
+            python -m src.harness run news_radar
           fi
 
       - name: Save news digest artifact

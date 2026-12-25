@@ -372,7 +372,7 @@ class Bot:
             raise RuntimeError("One or more commands failed. Check delivery before retrying.")
 
 
-if __name__ == "__main__":
+def main():
     logging.basicConfig(level=logging.INFO)
     token = os.getenv("RADAR_BOT_TOKEN", "").strip()
     if token and token == os.getenv("TELEGRAM_BOT_TOKEN", "").strip():
@@ -383,3 +383,8 @@ if __name__ == "__main__":
                 scope={"type": "chat", "chat_id": bot.owner})
         logging.info("Private menu installed. %s permission verified: %s", CHANNEL, bot.can_post())
     bot.poll(listen_seconds=150)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

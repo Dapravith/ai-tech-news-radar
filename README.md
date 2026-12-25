@@ -18,8 +18,22 @@ Run commands from the repository root. GitHub Actions runs Python modules with `
 | Configure channel digests | [Channel guide](docs/CHANNEL_DIGESTS.md), `data/channels.json` |
 | Manage technology feeds and rankings | `data/tech_feeds.json`, `data/trending_feeds.json`, `data/tech_keywords.json` |
 | Review publisher lists | `data/cambodia_publishers.json`, `data/visual_publishers.json` |
+| Parse RSS feeds, detect duplicate stories and format Cambodia time | `src/tools/rss.py`, `src/tools/stories.py`, `src/tools/clock.py` |
 | Connect to OpenRouter | `src/models/openrouter.py` |
 | Read and save delivery history | `src/agent/memory.py`, `state/` |
+| Check and run agents | `src/harness/__main__.py` |
+
+### Run and check agents
+
+Workflows start every agent through the harness. Each run saves its exit code, duration and OpenRouter token counts to `out/runs/<agent>.json`. Prompts and drafts are never recorded.
+
+```bash
+python -m src.harness check                                 # data, delivery history, agent imports
+python -m src.harness run news_radar --dry-run --test-mode  # preview without Telegram
+```
+
+To add an agent, give its module a `main()` that returns an exit code and add it to `AGENTS` in `src/harness/__main__.py`.
+OpenRouter calls are retried up to three times on rate limits, gateway errors and dropped connections. Timeouts are not retried.
 
 ### Choose AI models
 
@@ -29,13 +43,24 @@ In [GitHub Actions variables](https://github.com/Dapravith/ai-tech-news-radar/se
 | --- | --- | --- | --- |
 | `RADAR_MODEL` | Khmer drafts and Telegram commands | `chatgpt` | `gemini` |
 | `RADAR_REVIEW_MODEL` | Khmer proofreading and evidence review | Same as writer | `claude` |
+| `RADAR_VERIFY_MODEL` | Optional independent fact check of approved copy | Off | `gemini-pro` |
 | `RADAR_DIGEST_MODEL` | Three-hour tech summary | `free` | `chatgpt` |
 | `VISUAL_TRANSLATION_MODEL` | Poster translation | `free` | `gemini` |
 
-Presets map to [Claude Sonnet 4.6](https://openrouter.ai/anthropic/claude-sonnet-4.6) (`claude`), [GPT-4.1 Mini](https://openrouter.ai/openai/gpt-4.1-mini) (`chatgpt`), [Gemini 3.5 Flash](https://openrouter.ai/google/gemini-3.5-flash) (`gemini`) and `openrouter/free`.
+| Preset | OpenRouter model |
+| --- | --- |
+| `claude` | [Claude Sonnet 4.6](https://openrouter.ai/anthropic/claude-sonnet-4.6) |
+| `claude-sonnet` | [Claude Sonnet 5.6](https://openrouter.ai/anthropic/claude-sonnet-5.6) |
+| `claude-opus` | [Claude Opus 5.6](https://openrouter.ai/anthropic/claude-opus-5.6) |
+| `chatgpt` | [GPT-4.1 Mini](https://openrouter.ai/openai/gpt-4.1-mini) |
+| `codex` | [GPT-5.3 Codex](https://openrouter.ai/openai/gpt-5.3-codex) |
+| `gemini` | [Gemini 3.5 Flash](https://openrouter.ai/google/gemini-3.5-flash) |
+| `gemini-pro` | [Gemini 4 Argon](https://openrouter.ai/google/gemini-4-argon) |
+| `free` | `openrouter/free` |
+
 These are API calls through OpenRouter. Claude Code and ChatGPT sign-ins are unnecessary. Check pricing and provider access before changing a role.
 
-The examples are optional. Selecting a different reviewer keeps two passes per batch. Both providers receive article evidence. A failed review blocks publication. Blank variables restore the defaults. Test locally without Telegram publishing using `RADAR_MODEL=gemini RADAR_REVIEW_MODEL=claude python -m src.agent.private_trends`. This preview can consume credits if a key is configured.
+The examples are optional. A story is published only after it passes every gate: the writer's draft, the reviewer's approval, the verifier's confirmation when `RADAR_VERIFY_MODEL` is set, and the local evidence checks. The verifier approves or rejects and cannot change the copy. A model reply that names a story it was not given is rejected entirely. Every model receives article evidence. A failed or unavailable review blocks publication. Each run record in `out/runs/` lists every gate with its model and pass rate. Blank variables restore the defaults. Test locally without Telegram publishing using `RADAR_MODEL=gemini RADAR_REVIEW_MODEL=claude python -m src.agent.private_trends`. This preview can consume credits if a key is configured.
 
 ### Scheduled Khmer technology news
 
@@ -153,13 +178,21 @@ Daily runs use Cambodia ICT and have recovery attempts, but **GitHub Actions cro
 
 ## Verify safely
 
-Run locally (no Telegram delivery):
+Copy `.env.example` to `.env` for local overrides (never commit `.env`). Run locally with no Telegram delivery:
 
 ```bash
+python3 -m src.harness check
+python3 -m evals
 python3 -m unittest discover -s tests -v
-python3 -m src.agent.news_radar --dry-run --test-mode
-python3 -m src.agent.trending_radar --dry-run --test-mode
-python3 -m src.agent.channel_digest --dry-run --test-mode
+python3 -m src.harness run news_radar --dry-run --test-mode
+python3 -m src.harness run trending_radar --dry-run --test-mode
+python3 -m src.harness run channel_digest --dry-run --test-mode
+```
+
+To benchmark live OpenRouter models on the same eval fixtures (requires `OPENROUTER_API_KEY`):
+
+```bash
+python3 -m evals --live --models gemini,claude-sonnet,codex
 ```
 
 Or open [GitHub Actions](https://github.com/Dapravith/ai-tech-news-radar/actions) and run the relevant workflow with `test_mode=true`. For the two-channel publisher choose `dry_run=true` as well to avoid test posts. The three-hour and trending scripts accept `--dry-run` locally; their workflow-dispatch tests send clearly labelled TEST posts.

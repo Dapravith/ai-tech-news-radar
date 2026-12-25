@@ -2,131 +2,29 @@
 """Cloud-scheduled public tech news monitor, with optional AI summarization."""
 from __future__ import annotations
 
-import difflib
-import hashlib
 import html
-from html.parser import HTMLParser
 import json
 import logging
 import os
-from pathlib import Path
 import re
 import sys
 from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
-from urllib.request import Request, urlopen
-from urllib.error import HTTPError
-import xml.etree.ElementTree as ET
 
+from src.agent.memory import ROOT, read_state as read_seen_state
+from src.api.media import send_telegram
 from src.models.openrouter import complete, selected_model
 from src.prompts.digest import SUMMARY
-
-from src.tools.sources import fetch_sources, load_data
 from src.tools.cli import report_parser
-from src.agent.memory import ROOT, read_state as read_seen_state
+from src.tools.clock import report_timestamp
+from src.tools.rss import clean, fetch_feed, normalize_url, parse_datetime
+from src.tools.sources import fetch_sources, load_data
+from src.tools.stories import make_id, similar_headline
 
 STATE_FILE = ROOT / 'state' / 'seen.json'
 TRENDING_STATE_FILE = ROOT / 'state' / 'trending_seen.json'
 OUTPUT_DIR = ROOT / 'out'
-TZ_KH = timezone(timedelta(hours=7))
 FEEDS = load_data("tech_feeds.json")
 KEYWORDS = load_data("tech_keywords.json")
-
-
-class TextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts = []
-    def handle_data(self, data):
-        self.parts.append(data)
-
-
-def clean(value: str, limit: int = 300) -> str:
-    extractor = TextExtractor()
-    extractor.feed(value or '')
-    txt = html.unescape(' '.join(extractor.parts))
-    txt = re.sub(r'\s+', ' ', txt).strip()
-    return txt[:limit]
-
-
-def tagname(node):
-    return node.tag.split('}', 1)[-1].lower()
-
-
-def child_text(node, names):
-    for child in node:
-        if tagname(child) in names and (child.text or '').strip():
-            return child.text.strip()
-    return ''
-
-
-def get_link(node):
-    for ch in node:
-        if tagname(ch) == 'link':
-            if ch.attrib.get('href') and ch.attrib.get('rel', 'alternate') == 'alternate':
-                return ch.attrib['href']
-            if (ch.text or '').strip():
-                return ch.text.strip()
-    # Some RSS feeds (notably Hugging Face) use permalink GUID instead of <link>.
-    for ch in node:
-        if tagname(ch) == 'guid' and ch.attrib.get('isPermaLink', '').lower() == 'true':
-            return (ch.text or '').strip()
-    return ''
-
-
-def parse_datetime(value: str) -> datetime | None:
-    if not value:
-        return None
-    try:
-        dt = parsedate_to_datetime(value)
-    except (TypeError, ValueError):
-        try:
-            dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
-        except ValueError:
-            return None
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
-
-
-def normalize_url(url: str) -> str:
-    parsed = urlparse(url)
-    if parsed.scheme not in ('https', 'http') or not parsed.netloc:
-        return ''
-    filtered = [(k, v) for k, v in parse_qsl(parsed.query) if not k.lower().startswith('utm_')
-                and k.lower() not in ('ref', 'fbclid', 'gclid')]
-    return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip('/') or '/', '', urlencode(filtered), ''))
-
-
-def feed_entries(raw, source, *, original_date=False):
-    dates = {'pubdate', 'published'} if original_date else {'pubdate', 'published', 'updated', 'date'}
-    for node in ET.fromstring(raw).iter():
-        if tagname(node) not in ('item', 'entry'):
-            continue
-        title = clean(child_text(node, {'title'}), 180)
-        url = normalize_url(get_link(node))
-        pub = parse_datetime(child_text(node, dates))
-        summary = clean(child_text(node, {'description', 'summary', 'content'}), 300)
-        # Google News is an index, not an original publisher. RSS <source>
-        # identifies the outlet that reported a headline; never attribute
-        # its claims to Google News itself.
-        publisher = clean(child_text(node, {'source'}), 100) if source.startswith('Google News') else ''
-        if title and url and pub:
-            item = {'title': title, 'url': url, 'published': pub, 'source': source, 'summary': summary}
-            if publisher:
-                item['publisher'] = publisher
-            yield node, item
-
-
-def parse_feed(raw: bytes, source: str) -> list[dict]:
-    return [item for _, item in feed_entries(raw, source)]
-
-
-def fetch_feed(source: str, url: str) -> list[dict]:
-    req = Request(url, headers={'User-Agent': 'AI-Tech-Radar/1.0 (personal RSS reader)',
-                                'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml'})
-    with urlopen(req, timeout=18) as response:
-        content = response.read(2_000_000)
-    return parse_feed(content, source)
 
 
 def score(item: dict, now: datetime) -> float:
@@ -145,25 +43,6 @@ def score(item: dict, now: datetime) -> float:
         points += 3
     hours = max((now - item['published']).total_seconds() / 3600, 0)
     return points + max(0, 24 - hours) / 15
-
-
-def make_id(item: dict) -> str:
-    return hashlib.sha256(item['url'].encode('utf-8')).hexdigest()[:22]
-
-
-def similar_headline(first: str, second: str) -> bool:
-    """Collapse obvious same-topic headline variants without losing new versions."""
-    a = re.findall(r'[a-z0-9]+', first.casefold())
-    b = re.findall(r'[a-z0-9]+', second.casefold())
-    if not a or not b:
-        return False
-    if [x for x in a if x.isdecimal()] != [x for x in b if x.isdecimal()]:
-        return False
-    if difflib.SequenceMatcher(None, ' '.join(a), ' '.join(b)).ratio() > 0.80:
-        return True
-    shorter, longer = sorted((a, b), key=len)
-    return (len(shorter) >= 3 and len(' '.join(shorter)) >= 14
-            and longer[:len(shorter)] == shorter)
 
 
 def balanced_sources(items: list[dict], limit: int = 5, max_per_source: int = 2) -> list[dict]:
@@ -265,15 +144,6 @@ def fallback_summary(item: dict) -> str:
     return f"Reported by {item['source']}; open the original article for details."
 
 
-def report_timestamp(value: datetime | None) -> str:
-    """Display publication and collection records in Cambodia local time."""
-    if not isinstance(value, datetime):
-        return 'Not provided by source'
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(TZ_KH).strftime('%Y-%m-%d %H:%M:%S ICT')
-
-
 def render_news_report(
     items: list[dict], now: datetime, test_mode: bool, partial: bool,
 ) -> tuple[str, list[dict]]:
@@ -345,23 +215,6 @@ def render_news_report(
 def build_message(items: list[dict], now: datetime, test_mode: bool, partial: bool) -> str:
     """Backward-compatible formatter used by unit tests and dry runs."""
     return render_news_report(items, now, test_mode, partial)[0]
-
-
-def send_telegram(message: str, token: str, chat_id: str) -> None:
-    data = json.dumps({'chat_id': chat_id, 'text': message, 'parse_mode': 'HTML',
-                       'disable_web_page_preview': True}).encode('utf-8')
-    url = f'https://api.telegram.org/bot{token}/sendMessage'
-    req = Request(url, data=data, headers={'Content-Type': 'application/json'}, method='POST')
-    try:
-        with urlopen(req, timeout=25) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        # Never put an exception URL containing the bot token into public workflow logs.
-        raise RuntimeError(f'Telegram HTTP {exc.code} (check bot token, chat ID and permissions)') from None
-    except Exception:
-        raise RuntimeError('Telegram delivery request failed (details redacted)') from None
-    if not result.get('ok'):
-        raise RuntimeError('Telegram rejected delivery (check bot token, chat ID and permissions)')
 
 
 def main() -> int:

@@ -65,7 +65,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Smoke test real RSS feeds without publishing
-        run: python -m src.agent.channel_digest --dry-run --test-mode
+        run: python -m src.harness run channel_digest --dry-run --test-mode
       - name: Upload independent channel previews
         if: ${{ success() }}
         uses: actions/upload-artifact@v6
@@ -103,7 +103,7 @@ jobs:
           args=()
           if [ "$TEST_MODE" = 'true' ]; then args+=(--test-mode); fi
           if [ "$DRY_RUN" = 'true' ]; then args+=(--dry-run); fi
-          python -m src.agent.channel_digest "${args[@]}"
+          python -m src.harness run channel_digest "${args[@]}"
       - name: Save digest previews
         if: ${{ always() }}
         uses: actions/upload-artifact@v6

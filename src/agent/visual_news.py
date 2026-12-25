@@ -21,11 +21,12 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from src.agent import cambodia_brief
-from src.agent import news_radar
 from src.agent import trending_radar
 from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import TRANSLATE
-from src.tools import visual_sources
+from src.tools import rss, visual_sources
+from src.tools.clock import TZ_KH, report_timestamp
+from src.tools.stories import similar_headline
 from src.tools.visual_quality import (apply_approved_copy, approval_for_slot,
                             read_approvals, review_request,
                             normalize_visual_text)
@@ -68,7 +69,7 @@ def now_utc() -> datetime:
 
 
 def clean(text: str, max_len: int = 250) -> str:
-    return news_radar.clean(text, max_len)
+    return rss.clean(text, max_len)
 
 
 def is_approved_domain(host: str, domains: tuple[str, ...]) -> bool:
@@ -82,7 +83,7 @@ def rss_excerpt(value: str, limit: int = 260) -> str:
     WordPress appends 'The post ... appeared first on ...' after some RSS
     summaries. That boilerplate is not news and must not reach a Khmer report.
     """
-    raw = news_radar.clean(str(value or ""), 950)
+    raw = rss.clean(str(value or ""), 950)
     raw = re.split(r"\s+The post\s+", raw, maxsplit=1, flags=re.IGNORECASE)[0].strip()
     if not raw:
         return ""
@@ -104,7 +105,7 @@ def normalize_story(raw: dict, edition: str, now: datetime) -> dict | None:
         normalize_visual_text(title, max_length=170)
     except ValueError:
         return None
-    url = news_radar.normalize_url(str(raw.get("url", "")))
+    url = rss.normalize_url(str(raw.get("url", "")))
     published = raw.get("published")
     source = str(raw.get("source", "")).strip()
     if not title or not url or not isinstance(published, datetime) or published.tzinfo is None:
@@ -150,7 +151,7 @@ def feeds_for(edition: str) -> list[tuple[str, str]]:
     if edition == "gadget":
         return list(visual_sources.GADGET_FEEDS.items())
     if edition == "tech":
-        return [(name, url) for name, url in news_radar.FEEDS.items() if name in DIRECT]
+        return [(name, url) for name, url in load_data("tech_feeds.json").items() if name in DIRECT]
     if edition == "global":
         groups = ("World", "Business", "Science", "Culture", "Sports")
         return ([(name, url) for category in groups
@@ -164,7 +165,7 @@ def collect(edition: str, now: datetime, *, limit: int = 3) -> tuple[list[dict],
     seen, available, errors = [], [], []
     for name, url in feeds_for(edition):
         try:
-            items = news_radar.fetch_feed(name, url)
+            items = rss.fetch_feed(name, url)
             available.append(name)
             logging.info("%s: %d RSS entries", name, len(items))
             for raw in items:
@@ -187,7 +188,7 @@ def collect(edition: str, now: datetime, *, limit: int = 3) -> tuple[list[dict],
     for item in seen:
         if item["id"] in {x["id"] for x in selected}:
             continue
-        if any(news_radar.similar_headline(item["title"], other) for other in titles):
+        if any(similar_headline(item["title"], other) for other in titles):
             continue
         if sources.get(item["publisher"], 0) >= 2:
             continue
@@ -299,7 +300,7 @@ def scheduled_lateness_minutes(cron: str, now: datetime) -> int | None:
 
 
 def slot_for(edition: str, now: datetime) -> str:
-    local = now.astimezone(news_radar.TZ_KH)
+    local = now.astimezone(TZ_KH)
     if edition == "cambodia":
         period = cambodia_brief.slot_for_time(now).split(":")[-1]
     else:
@@ -345,7 +346,7 @@ def short_caption(items: list[dict], edition: str, stamp: str) -> str:
 
 
 def full_caption(items: list[dict], edition: str, now: datetime) -> str:
-    stamp = news_radar.report_timestamp(now)
+    stamp = report_timestamp(now)
     lines = [f"🗞 <b>{html.escape(NAMES[edition])}</b>",
              f"🕒 <b>{html.escape(stamp)}</b>",
              "🔍 <i>សង្ខេបពីប្រភពព័ត៌មានដែលអាចតាមដានបាន មិនមែនជាការផ្ទៀងផ្ទាត់ឯករាជ្យ។</i>"]
@@ -412,7 +413,7 @@ def send_edition(edition: str, now: datetime, items: list[dict],
     current = read_state(ledger_path)
     record = current["deliveries"].setdefault(slot, {"destinations": {}})
     text = full_caption(items, edition, now)
-    caption = short_caption(items, edition, news_radar.report_timestamp(now))
+    caption = short_caption(items, edition, report_timestamp(now))
     errors = 0
     for kind, chat_id in destinations.items():
         if not chat_id:
@@ -558,7 +559,7 @@ def execute(edition: str, *, dry_run: bool, test_mode: bool,
         raise RuntimeError("Khmer translation unavailable: refuse English-only public poster")
     output.mkdir(parents=True, exist_ok=True)
     from src.tools.visual_poster import render_poster
-    stamp = news_radar.report_timestamp(now)
+    stamp = report_timestamp(now)
     png = render_poster(edition, stories, stamp,
                         output / f"{edition}-latest.png")
     report = full_caption(stories, edition, now)

@@ -60,7 +60,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Fetch and render a dry-run preview
-        run: python -m src.agent.trending_radar --dry-run --test-mode
+        run: python -m src.harness run trending_radar --dry-run --test-mode
       - name: Save preview
         if: success()
         uses: actions/upload-artifact@v6
@@ -95,9 +95,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$TEST_MODE" = 'true' ]; then
-            python -m src.agent.trending_radar --test-mode
+            python -m src.harness run trending_radar --test-mode
           else
-            python -m src.agent.trending_radar
+            python -m src.harness run trending_radar
           fi
       - name: Save digest artifact
         if: success()

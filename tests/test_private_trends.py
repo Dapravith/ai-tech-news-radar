@@ -31,7 +31,7 @@ class PrivateAgentTests(unittest.TestCase):
 
         self.item.update(lead="កម្មវិធីថ្មីនេះអាចប្រើបានហើយ។", lead_quote=self.row["summary"])
 
-        def reply(prompt, data):
+        def reply(prompt, data, model_id=None):
             return [dict(self.item, id=d.get("evidence", d)["id"]) for d in data]
         self.model = self.enterContext(patch.object(agent, "model", side_effect=reply))
 

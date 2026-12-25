@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from src.agent.news_radar import tagname
+from src.tools.rss import tagname
 
 
 IMAGE_HOSTS = {
@@ -74,9 +74,9 @@ def fits_caption(text):
 
 
 def telegram(token, method, **args):
-    request = Request(f"https://api.telegram.org/bot{token}/{method}",
-                      data=json.dumps(args).encode(), headers={"Content-Type": "application/json"})
     try:
+        request = Request(f"https://api.telegram.org/bot{token}/{method}",
+                          data=json.dumps(args).encode(), headers={"Content-Type": "application/json"})
         with urlopen(request, timeout=25) as response:
             result = json.load(response)
     except HTTPError as exc:
@@ -94,7 +94,6 @@ def telegram(token, method, **args):
     return result["result"]
 
 
-
 def private_photo(api, owner, photo, text):
     if photo and fits_caption(text):
         try:
@@ -103,3 +102,8 @@ def private_photo(api, owner, photo, text):
         except PhotoRejected:
             logging.warning('Telegram declined the image. Using a private text preview.')
     return None
+
+
+def send_telegram(message, token, chat_id):
+    telegram(token, "sendMessage", chat_id=chat_id, text=message, parse_mode="HTML",
+             disable_web_page_preview=True)
