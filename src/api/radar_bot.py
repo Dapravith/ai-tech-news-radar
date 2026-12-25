@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from src.api.media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
 
+from src.agent.lessons import add_lesson, load_lessons, remove_lesson
 from src.agent.private_trends import collect, edit, shortlist, trusted_link
 from src.agent.trending_radar import utc_now
 
@@ -22,6 +23,9 @@ COMMANDS = {
     "cambodia": "Cambodian technology",
     "post": "Optional manual draft",
     "edit": "Reply to a publication receipt with /edit and your corrections",
+    "remember": "Save a lesson for future AI prompts (/remember <lesson>)",
+    "lessons": "List saved lessons",
+    "forget": "Remove a saved lesson by ID (/forget L1)",
     "status": "Check channel permissions",
     "help": "Show available commands",
 }
@@ -302,6 +306,26 @@ class Bot:
         if command == "/status":
             return self.private(f"Online. {CHANNEL} " + ("Channel ready." if self.can_post() else
                                                "Channel posting permission missing or unavailable."))
+        if command == "/remember":
+            note = msg.get("text", "").split(None, 1)
+            if len(note) < 2 or not note[1].strip():
+                return self.private("Usage: /remember <lesson to apply in future prompts>")
+            try:
+                entry = add_lesson(note[1])
+            except ValueError as exc:
+                return self.private(str(exc))
+            return self.private(f"Saved lesson {entry['id']}: {entry['text']}")
+        if command == "/lessons":
+            items = load_lessons()
+            if not items:
+                return self.private("No saved lessons yet. Use /remember <lesson> to add one.")
+            return self.private("\n".join(f"{e['id']} [{e['scope']}]: {e['text']}" for e in items))
+        if command == "/forget":
+            if len(words) < 2:
+                return self.private("Usage: /forget <id> (e.g. /forget L1)")
+            if remove_lesson(words[1]):
+                return self.private(f"Removed lesson {words[1].upper()}.")
+            return self.private(f"Lesson not found: {words[1].upper()}")
         if command not in ("/news", "/tech", "/cambodia", "/post"):
             return self.private(HELP)
         draft = command == "/post"

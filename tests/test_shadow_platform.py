@@ -1,6 +1,5 @@
 """Offline guards for the shadow-only Terraform/K3s news platform."""
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +55,39 @@ class ShadowDeploymentContract(unittest.TestCase):
         gitignored = (ROOT / ".gitignore").read_text()
         self.assertIn("**/*.tfstate", gitignored)
         self.assertIn("**/terraform.tfvars", gitignored)
+
+    def test_argocd_gitops_enforces_shadow_least_privilege(self):
+        project = (ROOT / "deploy/argocd/project.yaml").read_text()
+        app = (ROOT / "deploy/argocd/application.yaml").read_text()
+        for expected in (
+            "kind: AppProject",
+            "name: news-radar-shadow",
+            "https://github.com/Dapravith/ai-tech-news-radar.git",
+            "namespace: news-radar-shadow",
+            "clusterResourceWhitelist: []",
+            "group: batch",
+            "kind: CronJob",
+        ):
+            self.assertIn(expected, project)
+        self.assertNotIn("'*'", project)
+        self.assertNotIn('\"*\"', project)
+        self.assertNotIn("kind: Secret", project)
+
+        for expected in (
+            "kind: Application",
+            "project: news-radar-shadow",
+            "repoURL: https://github.com/Dapravith/ai-tech-news-radar.git",
+            "targetRevision: main",
+            "path: deploy/helm/news-radar",
+            "namespace: news-radar-shadow",
+            "prune: true",
+            "selfHeal: true",
+        ):
+            self.assertIn(expected, app)
+        self.assertNotIn("CreateNamespace=true", app)
+        for secret_name in ("TELEGRAM_BOT_TOKEN", "OPENROUTER_API_KEY", "RADAR_BOT_TOKEN"):
+            self.assertNotIn(secret_name, app)
+            self.assertNotIn(secret_name, project)
 
 
 if __name__ == "__main__":
