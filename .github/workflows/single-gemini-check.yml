@@ -1,0 +1,40 @@
+name: Single Gemini JSON verification
+on:
+  push:
+    branches: [verify/gemini-json-once-57]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.run_attempt == 1 && github.event.before == '6c8ce07cf7e6eae247666cbcdfc37c5fd5d63374'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 6c8ce07cf7e6eae247666cbcdfc37c5fd5d63374
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test one Gemini structured review
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from urllib.error import HTTPError
+          from src.models.openrouter import complete, PRESETS
+          try:
+              result = complete('Check whether the Khmer translation accurately conveys the English source. Return only a JSON object {"items":[{"id":"S1","approved":true}]} using false if inaccurate.',
+                                json.dumps({"id":"S1","source":"The app supports Khmer.","translation":"កម្មវិធីនេះគាំទ្រភាសាខ្មែរ។"},ensure_ascii=False),
+                                key=os.environ["OPENROUTER_API_KEY"].strip(),model=PRESETS["gemini"],
+                                max_tokens=2400,timeout=60,strict=True)
+              if result != [{"id":"S1","approved":True}] or result[0]["approved"] is not True:
+                  raise SystemExit("GEMINI unexpected review verdict")
+              print("GEMINI structured Khmer review confirmed")
+          except HTTPError as exc:
+              raise SystemExit("GEMINI HTTP "+str(exc.code)) from None
+          except Exception as exc:
+              raise SystemExit("GEMINI check failed "+type(exc).__name__) from None
+          PY
