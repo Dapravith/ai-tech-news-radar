@@ -262,7 +262,7 @@ def model(prompt, data):
         model_id = selected_model("RADAR_REVIEW_MODEL", model_id)
     return complete(prompt + COPY_RULES + EVIDENCE_RULES, task + json.dumps(data, ensure_ascii=False),
                     key=os.environ["OPENROUTER_API_KEY"].strip(),
-                    model=model_id, max_tokens=2400)
+                    model=model_id, max_tokens=2400, strict=True)
 
 
 def numbers(text):
@@ -347,11 +347,12 @@ def render(row, item, *, brief=False, full=False):
             if term != 'បណ្តឹង' or 'ប្តឹង' not in normalized:
                 logging.info('Headline failed terminology check')
                 return None
-    # Require verbatim source spans for details beyond the headline.
+    # Each claim needs a whole passage. Overlapping fragments are not separate evidence.
+    evidence_passages = set(passages(row['summary']).values())
     quote = item.get('lead_quote', '')
     legal = re.search(r'\b(?:sues?|sued|lawsuits?|allegations?|accus\w*|charges?)\b',
                       row['title']+' '+row['summary'], re.I)
-    if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in row['summary']:
+    if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in evidence_passages:
         if brief:
             logging.info('Brief missing direct lead evidence or unsuitable for automatic review')
         lead = ''
@@ -365,7 +366,7 @@ def render(row, item, *, brief=False, full=False):
             continue
         fact, span = point.get('text'), point.get('quote')
         if (isinstance(fact, str) and fact.strip() and isinstance(span, str)
-                and len(span.strip()) >= 15 and span in row['summary'] and span not in used
+                and len(span.strip()) >= 15 and span in evidence_passages and span not in used
                 and fact not in [title, lead, *facts] and numbers(fact) <= numbers(span)):
             facts.append(fact)
             used.add(span)
@@ -373,7 +374,7 @@ def render(row, item, *, brief=False, full=False):
         return None
     span = item.get('impact_quote')
     if not (isinstance(impact, str) and impact.strip() and not legal and isinstance(span, str)
-            and len(span.strip()) >= 15 and span in row['summary'] and span not in used
+            and len(span.strip()) >= 15 and span in evidence_passages and span not in used
             and numbers(impact) <= numbers(span) and impact not in [title, lead, *facts]):
         impact = ''
     question, answer = item.get('question'), item.get('answer')
@@ -383,7 +384,7 @@ def render(row, item, *, brief=False, full=False):
             and isinstance(answer, str) and answer.strip() and '?' not in answer
             and answer.strip(' ។!') not in [x.strip(' ។!') for x in [title, lead, *facts, impact]]
             and isinstance(evidence, str) and len(evidence.strip()) >= 15
-            and evidence in row['summary'] and evidence not in used
+            and evidence in evidence_passages and evidence not in used
             and (not impact or evidence != span)
             and numbers(question + ' ' + answer) <= numbers(evidence)):
         question = answer = ''
