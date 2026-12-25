@@ -11,6 +11,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from src.agent.lessons import SCOPES, add_lesson, load_lessons, remove_lesson
 from src.agent.memory import ROOT, read_state
 from src.harness import trace
 
@@ -37,6 +38,8 @@ def check():
     for path in sorted((ROOT / "state").glob("*.json")):
         try:
             read_state(path)
+            if path.name == "lessons.json":
+                load_lessons(path)
         except ValueError as error:
             problems.append(f"state/{path.name}: {error}")
     for name, module in AGENTS.items():
@@ -83,10 +86,34 @@ def main(argv=None):
     runner = commands.add_parser("run", help="Run one agent and save out/runs/AGENT.json")
     runner.add_argument("agent", choices=AGENTS)
     runner.add_argument("args", nargs=argparse.REMAINDER)
+    remember = commands.add_parser("remember", help="Save a lesson for AI agents to apply in future prompts")
+    remember.add_argument("text", help="Lesson text (max 280 chars)")
+    remember.add_argument("--scope", choices=sorted(SCOPES), default="all")
+    commands.add_parser("lessons", help="List saved owner lessons")
+    forget = commands.add_parser("forget", help="Remove a saved lesson by ID (e.g. L1)")
+    forget.add_argument("lesson_id")
     options = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if options.command == "run":
         return run(options.agent, options.args)
+    if options.command == "remember":
+        entry = add_lesson(options.text, scope=options.scope)
+        print(f"Saved {entry['id']} ({entry['scope']}): {entry['text']}")
+        return 0
+    if options.command == "lessons":
+        items = load_lessons()
+        if not items:
+            print("No saved lessons.")
+            return 0
+        for entry in items:
+            print(f"{entry['id']} [{entry['scope']}]: {entry['text']}")
+        return 0
+    if options.command == "forget":
+        if remove_lesson(options.lesson_id):
+            print(f"Removed {options.lesson_id.upper()}")
+            return 0
+        print(f"Lesson not found: {options.lesson_id}", file=sys.stderr)
+        return 1
     problems = check()
     for problem in problems:
         print(f"FAIL {problem}")

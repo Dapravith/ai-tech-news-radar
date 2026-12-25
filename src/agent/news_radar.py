@@ -10,6 +10,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 
+from src.agent.lessons import format_lessons
 from src.agent.memory import ROOT, read_state as read_seen_state
 from src.api.media import send_telegram
 from src.models.openrouter import complete, selected_model
@@ -105,7 +106,7 @@ def ai_summarize(items: list[dict]) -> list[dict]:
     presented = [{'id': item['id'], 'title': item['title'], 'source': item['source'], 'snippet': item['summary'][:220]}
                  for item in items[:18]]
     try:
-        candidates = complete(SUMMARY, json.dumps(presented, ensure_ascii=False),
+        candidates = complete(SUMMARY + format_lessons("digest"), json.dumps(presented, ensure_ascii=False),
                               key=key, model=selected_model("RADAR_DIGEST_MODEL", "free"), max_tokens=700,
                               temperature=0.2, timeout=45, title="AI Tech Radar")
         by_id = {i['id']: i for i in items}

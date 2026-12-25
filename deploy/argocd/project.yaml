@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: news-radar-shadow
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Shadow-only, dry-run news-radar CronJobs (no secrets, no Telegram publishing)
+  sourceRepos:
+    - https://github.com/Dapravith/ai-tech-news-radar.git
+  destinations:
+    - namespace: news-radar-shadow
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: batch
+      kind: CronJob
+  orphanedResources:
+    warn: true

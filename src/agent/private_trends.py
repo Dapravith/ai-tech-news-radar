@@ -21,6 +21,7 @@ from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, VERIFY, WRITE
 from src.harness.trace import record_gate
 from src.api.media import entry_photo, private_photo, publisher_image, send_telegram, telegram
+from src.agent.lessons import format_lessons
 from src.agent.trending_radar import FEEDS, load_state, select_stories, utc_now
 
 WINDOW = timedelta(hours=3)
@@ -275,7 +276,9 @@ def role_model(prompt):
 
 
 def model(prompt, data, model_id=None):
-    return complete(prompt + COPY_RULES + EVIDENCE_RULES, TASKS[prompt] + json.dumps(data, ensure_ascii=False),
+    lessons = format_lessons("khmer") if prompt in (WRITE, REVIEW) else ""
+    return complete(prompt + COPY_RULES + EVIDENCE_RULES + lessons,
+                    TASKS[prompt] + json.dumps(data, ensure_ascii=False),
                     key=os.environ["OPENROUTER_API_KEY"].strip(),
                     model=model_id or role_model(prompt), max_tokens=2400)
 

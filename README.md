@@ -195,6 +195,16 @@ To benchmark live OpenRouter models on the same eval fixtures (requires `OPENROU
 python3 -m evals --live --models gemini,claude-sonnet,codex
 ```
 
+Save editorial lessons in `state/lessons.json` so AI agents apply them on future prompt runs (without overriding source evidence rules):
+
+```bash
+python3 -m src.harness remember "Keep Khmer leads concise and explain jargon" --scope khmer
+python3 -m src.harness lessons
+python3 -m src.harness forget L1
+```
+
+In the private Telegram bot, `/remember <lesson>`, `/lessons`, and `/forget <id>` manage the same store for the running host. Commit `state/lessons.json` so scheduled GitHub Actions runs pick up new lessons.
+
 Or open [GitHub Actions](https://github.com/Dapravith/ai-tech-news-radar/actions) and run the relevant workflow with `test_mode=true`. For the two-channel publisher choose `dry_run=true` as well to avoid test posts. The three-hour and trending scripts accept `--dry-run` locally; their workflow-dispatch tests send clearly labelled TEST posts.
 
 Check the successful **publish job**, log line confirming Telegram acceptance, and updated delivery state. A green test job or a green workflow with no qualifying headlines is not proof that a new message reached Telegram.
