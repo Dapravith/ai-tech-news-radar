@@ -63,6 +63,7 @@ class Bot:
         chat = result.get("chat") if isinstance(result, dict) else None
         if (type(message_id) is not int or message_id <= 0 or not isinstance(chat, dict)
                 or chat.get("type") != "channel"
+                or (method == "sendPhoto" and not result.get("photo"))
                 or str(chat.get("username", "")).casefold() != CHANNEL[1:].casefold()):
             raise RuntimeError(f"{method} unavailable")
         return result
@@ -75,8 +76,14 @@ class Bot:
             return False
 
     def private(self, text, **args):
-        return self.api("sendMessage", chat_id=self.owner, text=text,
+        sent = self.api("sendMessage", chat_id=self.owner, text=text,
                         link_preview_options={"is_disabled": True}, **args)
+        mid = sent.get("message_id") if isinstance(sent, dict) else None
+        chat = sent.get("chat") if isinstance(sent, dict) else None
+        if (type(mid) is not int or mid <= 0 or not isinstance(chat, dict)
+                or chat.get("type") != "private" or chat.get("id") != self.owner):
+            raise RuntimeError("sendMessage unavailable")
+        return sent
 
     def correction_key(self, post_id, photo, url, text):
         payload = json.dumps([CHANNEL, self.owner, post_id, photo, url, text]).encode()

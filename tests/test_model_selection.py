@@ -58,3 +58,34 @@ class ModelSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Khmer review failed"):
             agent.edit([dict(title="Tech", summary="A new software release.", category="Technology")])
         self.assertEqual(self.http.call_count, 2)
+
+    def test_gemini_uses_json_mode(self):
+        os.environ["RADAR_MODEL"] = "gemini"
+        agent.model(agent.WRITE, [])
+        body = json.loads(self.http.call_args.args[0].data)
+        self.assertEqual(body["response_format"]["type"], "json_object")
+        self.assertEqual(body["reasoning"]["effort"], "low")
+
+    def test_reject_invalid_ids_before_network(self):
+        for name in ("https://example.org", "foo//bar", "foo/bar/baz", "foo/ "):
+            os.environ["RADAR_MODEL"] = name
+            with self.assertRaises(ValueError):
+                agent.model(agent.WRITE, [])
+        self.http.assert_not_called()
+
+    def test_review_rejects_ambiguous_json(self):
+        valid = '{"items":[{"approved":true}]}'
+        cases = [valid + '{"items":[]}', valid[:-1], '{"rejected":' + valid + '}',
+                 '{"items":[{"approved":false,"approved":true}]}']
+        for content in cases:
+            with self.subTest(content=content), self.assertRaises(ValueError):
+                self.http.side_effect = [io.BytesIO(json.dumps({
+                    "choices": [{"message": {"content": content}}]}).encode())]
+                agent.model(agent.REVIEW, [])
+
+    def test_review_rejects_incomplete_generation(self):
+        for reason in ("length", "error", "content_filter"):
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                self.http.side_effect = [io.BytesIO(json.dumps({"choices": [{
+                    "finish_reason": reason, "message": {"content": "[]"}}]}).encode())]
+                agent.model(agent.REVIEW, [])
