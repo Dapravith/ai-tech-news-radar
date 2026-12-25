@@ -34,7 +34,9 @@ class TestBot(unittest.TestCase):
             return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=9, caption=kw['caption'],
                         photo=[dict(file_id='telegram-file', file_unique_id='image-A')])
         if method == 'sendMessage':
-            return dict(chat={"type": "channel", "username": "agenttexh"}, message_id=8, text=kw['text'])
+            chat = ({"type": "private", "id": 123} if kw["chat_id"] == 123
+                    else {"type": "channel", "username": "agenttexh"})
+            return dict(chat=chat, message_id=8, text=kw['text'])
         return {}
 
     def posts(self):
@@ -202,10 +204,28 @@ class TestBot(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             private_photo(api, 123, 'photo', 'ខ្មែរ')
 
+    def test_incomplete_photo_confirmation_cannot_fall_back_to_text(self):
+        receipt = dict(message_id=12, chat=dict(type="channel", username="agenttexh"))
+        with patch.object(self.bot, "can_post", return_value=True), patch.object(
+                self.bot, "api", return_value=receipt) as api:
+            with self.assertRaisesRegex(RuntimeError, "sendPhoto unavailable"):
+                self.bot.send_channel("news", "photo")
+            self.assertEqual(api.call_count, 1)
+            self.assertEqual(self.bot.drafts, 0)
+
+    def test_missing_owner_receipt_does_not_resend_news(self):
+        with patch.object(self.bot, "send_channel", return_value={"message_id": 88}) as send:
+            with patch.object(self.bot, "api", return_value={}):
+                self.bot.publish("news", None, self.story["url"])
+            send.assert_called_once()
+            self.assertTrue(self.bot.receipt_failed)
+
     def test_poll_transient_failure(self):
         self.updates = [dict(update_id=99, message=self.msg)]
         with patch.object(self.bot, 'api', side_effect=[{}, RuntimeError('getUpdates unavailable'),
-                                                        self.updates, [], {}, dict(message_id=8, text='ok'), {}]), \
+                                                        self.updates, [],
+                                                        dict(message_id=7, chat=dict(type="private", id=123)),
+                                                        dict(message_id=8, text="ok", chat=dict(type="private", id=123)), {}]), \
                 patch.object(r.time, 'sleep') as delay:
             self.bot.poll()
             delay.assert_called_once_with(1)

@@ -29,13 +29,12 @@ def selected_model(variable, default):
     name = os.getenv(variable, "").strip() or default
     if name.casefold() in PRESETS:
         return PRESETS[name.casefold()]
-    provider, _, model = name.partition("/")
-    if not provider or not model or any(char.isspace() for char in name):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9][a-zA-Z0-9_.:+-]*", name):
         raise ValueError(f"Use a preset or provider/model ID for {variable}")
     return name
 
 
-def complete(system, user, *, key, model, max_tokens, temperature=0, timeout=40, title=None):
+def complete(system, user, *, key, model, max_tokens, temperature=0, timeout=40, title=None, strict=False):
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     if title:
         headers["X-Title"] = title
@@ -84,14 +83,26 @@ def transient(error):
     return True
 
 
-def parse_ai_response(result: dict) -> list[dict]:
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Ambiguous model fields")
+    return data
+
+
+def parse_ai_response(result: dict, *, strict=False) -> list[dict]:
     """Parse structured model output; never trust model-provided article IDs."""
     if not isinstance(result, dict):
         raise ValueError('OpenRouter returned an invalid response')
     choices = result.get('choices')
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise ValueError('OpenRouter returned no choices')
+    if strict and (len(choices) != 1 or choices[0].get("finish_reason", "stop") != "stop"
+                   or "error" in result or "error" in choices[0]):
+        raise ValueError("Incomplete or ambiguous model response")
     message = choices[0].get('message') or {}
+    if strict and isinstance(message, dict) and message.get("refusal"):
+        raise ValueError("Model declined review")
     content = message.get('content') if isinstance(message, dict) else None
     if isinstance(content, list):
         content = ''.join(
@@ -100,6 +111,15 @@ def parse_ai_response(result: dict) -> list[dict]:
         )
     if not isinstance(content, str) or not content.strip():
         raise ValueError('OpenRouter returned empty model content')
+    if strict:
+        # Never salvage an approval from a partial response or a second verdict.
+        fenced = re.fullmatch(r'\s*```(?:json)?\s*(.+?)\s*```\s*', content, re.I | re.S)
+        parsed = json.loads(fenced[1] if fenced else content, object_pairs_hook=unique_fields)
+        if isinstance(parsed, dict) and set(parsed) == {"items"}:
+            parsed = parsed["items"]
+        if not isinstance(parsed, list) or not all(isinstance(item, dict) for item in parsed):
+            raise ValueError("Expected one complete items list")
+        return parsed
     # Support fenced JSON, preambles and extra model text without accepting
     # instructions or unstructured claims as article summaries.
     decoder = json.JSONDecoder()

@@ -360,6 +360,14 @@ class ScheduledDraftTests(unittest.TestCase):
                             answer='អ្នកអាចប្រើកម្មវិធីនេះដោយមិនចាំបាច់ភ្ជាប់អ៊ីនធឺណិត។',
                             answer_quote='P3')
 
+    def test_fragments_of_one_sentence_cannot_support_a_full_story(self):
+        self.complete_story()
+        self.row["summary"] = "The new AI software is available now."
+        self.verdict["points"][0]["quote"] = "The new AI software"
+        self.verdict["answer_quote"] = "AI software is available now."
+        row = dict(self.row, category=agent.GLOBAL)
+        self.assertIsNone(agent.render(row, self.verdict, brief=True, full=True))
+
     def test_incomplete_public_brief(self):
         self.complete_story()
         for change in (dict(answer=''), dict(answer_quote='P2'), dict(answer_quote='P9'),
@@ -443,7 +451,7 @@ class ScheduledDraftTests(unittest.TestCase):
             if method == 'sendMessage':
                 self.assertEqual(kwargs['chat_id'],123)
                 self.assertTrue(kwargs['reply_markup']['inline_keyboard'][1][0]['callback_data'].startswith('revise:'))
-                return dict(message_id=1000)
+                return dict(message_id=1000, chat=dict(type="private", id=123))
             raise AssertionError(method)
         self.api.side_effect=api
         self.assertEqual(self.deliver(self.path,publish=True),1)
@@ -469,7 +477,7 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(method,'sendMessage')
             self.assertEqual(kw['chat_id'],123)
             self.assertEqual(kw['reply_markup']['inline_keyboard'][0][0]['url'],self.row['url'])
-            return dict(message_id=12)
+            return dict(message_id=12, chat=dict(type="private", id=123))
         self.api.side_effect=reply
         with patch.object(agent,'utc_now',return_value=now):
             self.assertEqual(self.deliver(self.path,publish=True),1)
