@@ -13,6 +13,14 @@ digest corrections. Single-story editions can use a publisher thumbnail.
 Multiple stories use text to avoid a misleading cover. Full alerts stay
 within the three-hour window. Text takes priority over photos if too long.
 
+The schedule requests a scan every five minutes. GitHub can delay or skip scans.
+Scheduled stories need three distinct source passages for the lead, key point
+and answered question. If all approved drafts fail local checks, the editor
+gets one correction pass per batch, followed by the configured verifier and
+the same local checks. This can cost one extra review and, if enabled, one
+extra verification per batch. Rejected stories stay out. No Telegram send
+is retried by this correction step.
+
 The editor can mark good news and warnings with a supporting passage.
 HIGH requires explicit high severity security evidence and sourced impact.
 CRITICAL requires active exploitation and an urgent update instruction.

@@ -98,6 +98,14 @@ TRANSLATE = (
 )
 
 EVIDENCE_RULES = (
+    ' When full_required is true, select two qualifying stories if available. '
+    'For each, reserve three different passage labels first: one for a lead adding '
+    'a fact beyond the headline, one for a key point, one for a question ending '
+    'in ? and its direct answer. Omit optional impact or extra points if needed. '
+    'If correction_required is true, the draft failed local checks. Rebuild those '
+    'three fields from their individual passages. Every number (including product '
+    'versions) must occur in that exact passage. Remove unsupported details. '
+    'Reject if the full story cannot be supported. '
     ' For every quote field use the exact passage label, for example P1, '
     'from this story only. Use one supporting passage per statement. '
     'Return a flat items array with an id for each result, never wrapper objects. In headlines translate lawsuit as ពាក្យបណ្តឹង, sue as ប្តឹង, '
