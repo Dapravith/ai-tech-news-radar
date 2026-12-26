@@ -19,6 +19,9 @@ on:
       - src/api/media.py
       - src/prompts/khmer.py
       - src/models/openrouter.py
+      - src/models/direct.py
+      - scripts/setup_editor.sh
+      - tests/test_direct.py
       - src/api/radar_bot.py
       - tests/test_private_trends.py
       - .github/workflows/private-trends.yml
@@ -39,6 +42,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
+      - run: python -m unittest discover -s tests -p test_direct.py -v
+      - name: Check pinned CLI installations without credentials
+        if: github.event_name == 'pull_request'
+        env:
+          RADAR_PROVIDER: claude-code
+          RADAR_REVIEW_PROVIDER: codex
+        run: |
+          bash scripts/setup_editor.sh
+          "$RUNNER_TEMP/radar-tools/bin/claude" --help | grep -- '--bare' > /dev/null
+          "$RUNNER_TEMP/radar-tools/bin/codex" exec --help | grep -- '--ephemeral' > /dev/null
       - name: Count live RSS candidates without paid requests
         run: python -m src.harness run private_trends
 
@@ -69,6 +82,12 @@ jobs:
             git show FETCH_HEAD:seen.json > "$STATE"
             echo "PARENT=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_ENV"
           fi
+      - name: Prepare selected editor CLIs
+        env:
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+        run: bash scripts/setup_editor.sh
       - name: Publish reviewed schedules or send a private manual draft
         id: drafts
         env:
@@ -78,6 +97,15 @@ jobs:
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CLAUDE_CODE_MODEL: ${{ vars.CLAUDE_CODE_MODEL }}
+          CODEX_MODEL: ${{ vars.CODEX_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
@@ -117,11 +145,26 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Prepare selected editor CLIs
+        env:
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+        run: bash scripts/setup_editor.sh
       - name: Listen for owner corrections after delivery
         env:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CLAUDE_CODE_MODEL: ${{ vars.CLAUDE_CODE_MODEL }}
+          CODEX_MODEL: ${{ vars.CODEX_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}

@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 
 from src.tools.clock import TZ_KH
 from src.tools.rss import clean, feed_entries, parse_datetime, tagname
+from src.models import direct
 from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, VERIFY, WRITE
 from src.harness.trace import record_gate
@@ -265,23 +266,36 @@ TASKS = {
 
 
 def role_model(prompt):
-    """Reviewer defaults to the writer. Verification runs only when RADAR_VERIFY_MODEL is set."""
+    """The reviewer inherits the primary provider. Verification is opt-in."""
+    role = {WRITE: '', REVIEW: 'REVIEW', VERIFY: 'VERIFY'}[prompt]
+    if prompt == VERIFY and not (os.getenv('RADAR_VERIFY_PROVIDER', '').strip()
+                                 or os.getenv('RADAR_VERIFY_MODEL', '').strip()):
+        return None
+    name = direct.provider(role)
+    if name != 'openrouter':
+        return direct.model_name(name)
     writer = selected_model("RADAR_MODEL", "chatgpt")
     if prompt == WRITE:
         return writer
     if prompt == REVIEW:
         return selected_model("RADAR_REVIEW_MODEL", writer)
-    if os.getenv("RADAR_VERIFY_MODEL", "").strip():
-        return selected_model("RADAR_VERIFY_MODEL", writer)
-    return None
+    return selected_model("RADAR_VERIFY_MODEL", writer)
 
 
 def model(prompt, data, model_id=None):
+    if prompt == WRITE:
+        for stage in (WRITE, REVIEW, VERIFY):
+            route = role_model(stage)
+            if route:
+                direct.check_config(route)
     lessons = format_lessons("khmer") if prompt in (WRITE, REVIEW) else ""
-    return complete(prompt + COPY_RULES + EVIDENCE_RULES + lessons,
-                    TASKS[prompt] + json.dumps(data, ensure_ascii=False),
-                    key=os.environ["OPENROUTER_API_KEY"].strip(),
-                    model=model_id or role_model(prompt), max_tokens=2400)
+    model_id = model_id or role_model(prompt)
+    system = prompt + COPY_RULES + EVIDENCE_RULES + lessons
+    user = TASKS[prompt] + json.dumps(data, ensure_ascii=False)
+    if direct.route_provider(model_id) != 'openrouter':
+        return direct.complete(model_id, system, user)
+    return complete(system, user, key=os.environ["OPENROUTER_API_KEY"].strip(),
+                    model=model_id, max_tokens=2400)
 
 
 def numbers(text):
@@ -592,7 +606,9 @@ def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
         return output[:2]
     except HTTPError as exc:
         # Never log the request, headers, response body or provider error text.
-        if exc.code == 402:
+        if exc.url and exc.url.startswith('https://generativelanguage.googleapis.com/'):
+            logging.error('Gemini HTTP %d. No post from this batch.', exc.code)
+        elif exc.code == 402:
             logging.error('OpenRouter HTTP 402. Check account credits and API key spending limit. '
                           'Review stopped without retry or fallback. No post from this batch.')
         else:
@@ -696,7 +712,7 @@ def run(path, send=False, *, review=None, public=False, morning=None):
         if rejected and now - rejected < timedelta(hours=1):
             logging.info("Unchanged reviewed shortlist, awaiting new items")
             return roundup()
-    if not send and not os.getenv('OPENROUTER_API_KEY'):
+    if not send and not os.getenv(direct.KEYS[direct.provider()], '').strip():
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
     selected = edit(rows, brief=bool(review) or not send, full=public or not send,

@@ -41,7 +41,7 @@ credited. Indexed headlines get no extra prose. RSS publication dates are shown
 in Cambodia time and may differ from product launch dates. Ranking uses recency,
 headline significance, publisher and local relevance. No social engagement
 counts are available. Up to two stories pass through writing and a separate
-Khmer and evidence review with a separately configurable OpenRouter model. Each pass costs tokens.
+Khmer and evidence review with a configurable provider. Each pass costs tokens.
 For public stories and approval drafts, the bot selects direct HTTPS publisher URLs.
 It includes up to 3,600 characters from the RSS entry or accessible paragraphs
 inside the article. The model receives public evidence, never bot credentials.
@@ -49,8 +49,35 @@ Full stories require a lead, at least one key point and a direct answer with dis
 headlines may appear on /news but cannot be approved. Open the article and
 check attribution, dates, numbers and photos before approving.
 
-Use RADAR_BOT_TOKEN, a positive TELEGRAM_CHAT_ID and OPENROUTER_API_KEY.
-`RADAR_MODEL` selects the writer. `RADAR_REVIEW_MODEL` defaults to the writer.
+## Direct providers
+
+Keep `RADAR_BOT_TOKEN` and a positive private `TELEGRAM_CHAT_ID`. In Settings → Secrets and variables → Actions,
+add the secret for each selected provider. Never put keys in variables or command arguments.
+
+| Provider value | Secret | Optional model variable | Default |
+| --- | --- | --- | --- |
+| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | `gemini-3.6-flash` |
+| `claude-code` | `ANTHROPIC_API_KEY` | `CLAUDE_CODE_MODEL` | `sonnet` |
+| `codex` | `CODEX_API_KEY` (OpenAI API key) | `CODEX_MODEL` | CLI default |
+| `openrouter` | `OPENROUTER_API_KEY` | `RADAR_MODEL` and role overrides | existing presets |
+
+GitHub Actions uses `RADAR_PROVIDER=gemini` by default for the trending editor and Telegram commands.
+Set `RADAR_REVIEW_PROVIDER` to change the reviewer. It inherits the writer by default.
+Set `RADAR_VERIFY_PROVIDER` to add a separate yes/no check. A preexisting `RADAR_VERIFY_MODEL`
+also enables verification and uses the primary provider unless a verifier provider is selected.
+The legacy `RADAR_*_MODEL` IDs apply only to OpenRouter. Clear unused role settings before switching.
+
+For Gemini alone add only the Google key and leave role variables blank. For all three set
+`RADAR_PROVIDER=gemini`, `RADAR_REVIEW_PROVIDER=claude-code` and `RADAR_VERIFY_PROVIDER=codex`.
+This shares the supplied evidence, editorial lessons and relevant drafts with each selected service.
+Each can incur usage charges. Errors stop publication without provider fallback.
+The workflows install selected CLIs from pinned npm packages. They run in temporary directories
+with only their own API credential. Browser subscriptions are not used.
+
+The no-send Actions preview retrieves RSS without credentials. Run
+`python -m unittest discover -s tests -p test_direct.py -v` for the offline end-to-end checks.
+For actual delivery check the scheduled publish step for the channel acknowledgement.
+
 Review failure stops delivery. See [model options](../README.md#choose-ai-models).
 Source labels, dates and final hashtags come from code. Article URLs are private.
 On main, changes to src/agent/private_trends.py or src/agent/scheduled_reviews.py trigger a no-send
@@ -63,7 +90,7 @@ The schedule requests scans every five minutes starting at minute 02.
 GitHub can delay or drop runs. Draft batches are at least five minutes apart.
 A new shortlist is evaluated immediately on a scan. An unchanged rejected
 shortlist is cached for an hour by a hash. More frequent checks can increase
-OpenRouter usage. After a delivery a listener runs for about 150 seconds,
+provider usage. After a delivery a listener runs for about 150 seconds,
 serialized with the existing polling job. Manual previews have no automatic publication.
 Adjust COOLDOWN and WINDOW in src/agent/private_trends.py. No qualifying story means
 no message. Public digests have separate history and may overlap.
@@ -87,7 +114,7 @@ A successful RSS preview does not confirm model access or Telegram delivery.
     python -m unittest discover -s tests -p test_private_trends.py -v
     python -m src.agent.private_trends
 
-Local preview uses OpenRouter if configured. No additional packages are required.
+Local runs retain the OpenRouter default. Export RADAR_PROVIDER explicitly to test a direct provider. Install the selected CLI on PATH for local CLI runs.
 
 ## Scheduled publication
 
