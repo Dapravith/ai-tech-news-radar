@@ -422,9 +422,15 @@ def render(row, item, *, brief=False, full=False, issues=None):
     source_text = row['title'] + ' ' + row['summary']
     copy = ' '.join(parts)
     names = item.get('names', [])
-    if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip()
-                                          or n not in source_text or n not in copy for n in names):
-        return reject('List only names occurring verbatim in both source and copy')
+    if not isinstance(names, list):
+        return reject('Use a list of names')
+    for index, name in enumerate(names):
+        if not isinstance(name, str) or not name.strip():
+            return reject(f'names[{index}] must be nonempty text')
+        if name not in source_text:
+            return reject(f'names[{index}] absent from source. Use exact source spelling or remove unsupported claims')
+        if name not in copy:
+            return reject(f'names[{index}] absent from final copy. List only names used in retained text')
     # Also catch omitted headline subjects and mixed-case product names.
     subjects = re.findall(r'\b(?:Sam Altman|Android|Claude|Gemini|Anthropic|[A-Za-z]*[a-z][A-Z][A-Za-z0-9]*)\b', row['title'])
     if any(name not in copy for name in subjects):
@@ -586,7 +592,11 @@ def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
         return output[:2]
     except HTTPError as exc:
         # Never log the request, headers, response body or provider error text.
-        logging.error('OpenRouter HTTP %d during Khmer review. Nothing sent.', exc.code)
+        if exc.code == 402:
+            logging.error('OpenRouter HTTP 402. Check account credits and API key spending limit. '
+                          'Review stopped without retry or fallback. No post from this batch.')
+        else:
+            logging.error('OpenRouter HTTP %d during Khmer review. Nothing sent.', exc.code)
         raise RuntimeError('Khmer review failed') from None
     except Exception as exc:
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)

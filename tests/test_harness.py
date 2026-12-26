@@ -83,6 +83,15 @@ class ModelRetryTest(unittest.TestCase):
             self.assertEqual(call_model(), [])
         self.assertEqual(http.call_count, 2)
 
+    def test_payment_required_stops_after_one_request(self):
+        error = HTTPError('offline', 402, 'Payment required', {}, None)
+        with patch('src.models.openrouter.urlopen', side_effect=error) as http:
+            with self.assertRaises(HTTPError) as raised:
+                call_model()
+        self.assertEqual(raised.exception.code, 402)
+        http.assert_called_once()
+        self.sleep.assert_not_called()
+
     def test_client_errors_and_timeouts_are_not_retried(self):
         for error in (HTTPError("offline", 400, "Bad request", {}, None),
                       URLError(TimeoutError("timed out")), TimeoutError()):

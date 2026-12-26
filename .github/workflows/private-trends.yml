@@ -39,12 +39,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
-      - run: python -m src.harness run private_trends
-        env:
-          OPENROUTER_API_KEY: ${{ github.event_name == 'push' && secrets.OPENROUTER_API_KEY || '' }}
-          RADAR_MODEL: ${{ vars.RADAR_MODEL }}
-          RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
-          RADAR_VERIFY_MODEL: ${{ vars.RADAR_VERIFY_MODEL }}
+      - name: Count live RSS candidates without paid requests
+        run: python -m src.harness run private_trends
 
   deliver:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
