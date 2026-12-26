@@ -10,6 +10,7 @@ Run commands from the repository root. GitHub Actions runs Python modules with `
 
 | Task | Files |
 | --- | --- |
+| Monitor scheduled delivery and missed scans | [Grafana Cloud setup](monitoring/README.md) |
 | Select stories and prepare the morning brief | [Private trends](docs/PRIVATE_TRENDS.md), `src/agent/private_trends.py` |
 | Edit Khmer writing and review instructions | `src/prompts/khmer.py` |
 | Handle commands and scheduled delivery | [Telegram commands](docs/TELEGRAM_COMMANDS.md), `src/api/radar_bot.py`, `src/agent/scheduled_reviews.py` |

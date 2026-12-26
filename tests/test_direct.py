@@ -12,6 +12,7 @@ from urllib.error import HTTPError
 
 from src.agent import private_trends as agent, scheduled_reviews
 from src.models import direct
+from src.harness import trace
 
 RSS = b"""<rss><channel><item><title>AI software launches</title>
 <link>https://www.bbc.com/news/software</link><pubDate>Sat, 26 Dec 2026 05:45:00 GMT</pubDate>
@@ -103,7 +104,15 @@ else:
                 self.google.reset_mock()
                 self.state.unlink(missing_ok=True)
                 with self.assertLogs(level='INFO') as logs:
-                    self.assertEqual(scheduled_reviews.main(), 0)
+                    trace.start()
+                    try:
+                        self.assertEqual(scheduled_reviews.main(), 0)
+                    finally:
+                        metrics = trace.stop()['metrics']
+                    self.assertEqual(metrics['posts'], 1)
+                    self.assertEqual(metrics['feeds_ready'], 1)
+                    if primary == 'gemini' and not review:
+                        self.assertEqual(metrics['corrected'], 1)
                     self.assertEqual(scheduled_reviews.main(), 0)
                 self.assertEqual(len(self.posts), 1)
                 self.assertIn(STORY['answer'], self.posts[0])
