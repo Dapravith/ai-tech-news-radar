@@ -345,6 +345,11 @@ def story_icon(title):
     return '⚡️'
 
 
+def legal_story(row):
+    return re.search(r'\b(?:sues?|sued|lawsuits?|allegations?|accus\w*|charges?)\b',
+                     row['title']+' '+row['summary'], re.I)
+
+
 def render(row, item, *, brief=False, full=False):
     title, lead, points, impact = (item.get('title'), item.get('lead',''),
                                     item.get('points',[]), item.get('impact',''))
@@ -368,8 +373,7 @@ def render(row, item, *, brief=False, full=False):
     # Each claim needs a whole passage. Overlapping fragments are not separate evidence.
     evidence_passages = set(passages(row['summary']).values())
     quote = item.get('lead_quote', '')
-    legal = re.search(r'\b(?:sues?|sued|lawsuits?|allegations?|accus\w*|charges?)\b',
-                      row['title']+' '+row['summary'], re.I)
+    legal = legal_story(row)
     if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in evidence_passages:
         if brief:
             logging.info('Brief missing direct lead evidence or unsuitable for automatic review')
@@ -497,12 +501,17 @@ def gate(stage, model_id, passed, total):
 
 
 def review_drafts(evidence):
-    writer, reviewer, verifier = role_model(WRITE), role_model(REVIEW), role_model(VERIFY)
+    writer = role_model(WRITE)
     proposed = model(WRITE, list(evidence.values()), writer)
     drafts = gate('write', writer, {label: draft for label, draft in unique_responses(proposed, evidence)
                                     if isinstance(draft.get('title'), str)}, len(evidence))
+    return check_drafts(evidence, drafts)
+
+
+def check_drafts(evidence, drafts):
     if not drafts:
         return {}
+    reviewer, verifier = role_model(REVIEW), role_model(VERIFY)
     verdicts = model(REVIEW, [dict(evidence=evidence[label], draft=draft) for label, draft in drafts.items()],
                      reviewer)
     approved = gate('review', reviewer, {label: verdict for label, verdict in unique_responses(verdicts, drafts)
@@ -517,7 +526,7 @@ def review_drafts(evidence):
                 len(approved))
 
 
-def edit(rows, *, brief=False, revision=None, full=False):
+def edit(rows, *, brief=False, revision=None, full=False, scheduled=False):
     if brief and rows:
         with ThreadPoolExecutor(max_workers=4) as pool:
             rows = [row for row in pool.map(enrich, rows)
@@ -528,17 +537,35 @@ def edit(rows, *, brief=False, revision=None, full=False):
     evidence = {label: dict(id=label, title=row['title'], summary=passages(row['summary']),
                             category=row['category'], brief_requested=brief)
                 for label, row in stories.items()}
-    try:
-        if revision and len(evidence) == 1:
-            evidence['S1'].update(revision_note=revision[0][:500], previous_copy=revision[1][:1750])
-        approved = review_drafts(evidence)
+    if scheduled:
+        # Lead, key point and answer each require their own source passage.
+        evidence = {label: dict(record, full_required=True) for label, record in evidence.items()
+                    if len(set(record['summary'].values())) >= 3 and not legal_story(stories[label])}
+        if not evidence:
+            logging.info('No eligible source with three distinct passages')
+            return []
+
+    def validated(approved):
         output = []
         for label, verdict in approved.items():
             verified = resolve_quotes(verdict, evidence[label]['summary'])
             text = render(stories[label], verified, brief=brief, full=full)
             if text:
                 output.append(dict(stories[label], text=text))
-        gate('local checks', 'local', output, len(approved))
+        return gate('local checks', 'local', output, len(approved))
+
+    try:
+        if revision and len(evidence) == 1:
+            evidence['S1'].update(revision_note=revision[0][:500], previous_copy=revision[1][:1750])
+        approved = review_drafts(evidence)
+        output = validated(approved)
+        if scheduled and approved and not output:
+            logging.info('Requesting one correction before delivery')
+            corrections = {label: dict(record, correction_required=True)
+                           for label, record in evidence.items() if label in approved}
+            drafts = {label: {k: v for k, v in item.items() if k != 'approved'}
+                      for label, item in approved.items()}
+            output = validated(check_drafts(corrections, drafts))
         for story in output[1:]:
             if story['category'] != output[0]['category']:
                 return [output[0], story]
@@ -573,7 +600,7 @@ def morning_brief(path, seen, articles, now, deliver):
     attempt = parse_datetime(seen.get('morning-attempt', ''))
     if attempt and now - attempt < timedelta(minutes=45):
         return
-    reviewed = edit(rows, brief=True, full=True)
+    reviewed = edit(rows, brief=True, full=True, scheduled=True)
     # A digest must never truncate a security warning or omit its safety advice.
     picks = [story for story in reviewed if not story['text'].startswith(('🔴','🟠','🟡'))][:2]
     if not picks:
@@ -644,7 +671,8 @@ def run(path, send=False, *, review=None, public=False, morning=None):
     if not send and not os.getenv('OPENROUTER_API_KEY'):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
-    selected = edit(rows, brief=bool(review) or not send, full=public or not send)
+    selected = edit(rows, brief=bool(review) or not send, full=public or not send,
+                    scheduled=bool(public and send and review))
     if not selected:
         if send and review:
             seen[batch] = now.isoformat()

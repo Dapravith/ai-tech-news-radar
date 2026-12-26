@@ -435,6 +435,51 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(agent.story_kind(dict(summary=quote + " " + advice), item,
                                               "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"), "WARNING")
 
+    def test_scheduled_correction_delivers_once_after_source_checks(self):
+        self.complete_story()
+        invalid = dict(self.verdict, lead='កម្មវិធីថ្មីនេះអាចប្រើបាននៅឆ្នាំ ២០២៧។')
+        self.model.side_effect = [[invalid], [invalid], [self.verdict]]
+        with patch.object(radar_bot.Bot, 'publish') as publish:
+            self.deliver(self.path, publish=True)
+            self.deliver(self.path, publish=True)
+        publish.assert_called_once()
+        self.assertIn(self.verdict['lead'], publish.call_args.args[0])
+        self.assertNotIn('២០២៧', publish.call_args.args[0])
+        self.assertEqual([c.args[0] for c in self.model.call_args_list],
+                         [agent.WRITE, agent.REVIEW, agent.REVIEW])
+        correction = self.model.call_args.args[1][0]
+        self.assertTrue(correction['evidence']['correction_required'])
+        self.assertNotIn('approved', correction['draft'])
+
+    def test_scheduled_correction_stops_and_caches_bad_batch(self):
+        self.complete_story()
+        self.verdict['lead'] += ' ២០២៧'
+        with patch.object(radar_bot.Bot, 'publish') as publish:
+            self.deliver(self.path, publish=True)
+            self.deliver(self.path, publish=True)
+        self.assertEqual(self.model.call_count, 3)
+        publish.assert_not_called()
+
+    def test_scheduled_correction_requires_fresh_verification(self):
+        self.complete_story()
+        invalid = dict(self.verdict, lead_quote='P99')
+        self.model.side_effect = [[invalid], [invalid], [dict(id='S1', approved=True)],
+                                  [self.verdict], [dict(id='S1', approved=False)]]
+        with patch.dict(os.environ, RADAR_VERIFY_MODEL='chatgpt'), patch.object(radar_bot.Bot, 'publish') as publish:
+            self.deliver(self.path, publish=True)
+        self.assertEqual(self.model.call_args.args[0], agent.VERIFY)
+        self.assertEqual(self.model.call_count, 5)
+        publish.assert_not_called()
+
+    def test_scheduled_insufficient_evidence_and_rejection_skip_correction(self):
+        self.deliver(self.path, publish=True)
+        self.model.assert_not_called()
+        self.complete_story()
+        self.verdict['approved'] = False
+        self.deliver(self.path, publish=True)
+        self.assertEqual(self.model.call_count, 2)
+        self.assertTrue(all(c.args[1] == 'getMe' for c in self.api.call_args_list))
+
     def test_scheduled_publish_after_review(self):
         self.complete_story()
         def api(token, method, **kwargs):
