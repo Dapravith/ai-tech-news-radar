@@ -15,7 +15,9 @@ within the three-hour window. Text takes priority over photos if too long.
 
 The schedule requests a scan every five minutes. GitHub can delay or skip scans.
 Scheduled stories and model-enabled previews need three distinct source passages for the lead, key point
-and answered question. If all approved drafts fail local checks, the editor
+and answered question. The first reviewer gets local source errors on the
+writer's draft so it can fix them within the normal review request. Every
+approved result is checked again. If all approved drafts fail, the editor
 gets the specific validation error for each story and one correction pass per batch, followed by the configured verifier and
 the same local checks. This can cost one extra review and, if enabled, one
 extra verification per batch. Rejected stories stay out. No Telegram send
