@@ -435,6 +435,42 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(agent.story_kind(dict(summary=quote + " " + advice), item,
                                               "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"), "WARNING")
 
+    def test_preview_corrects_unsupported_lead_without_sending_or_saving(self):
+        self.complete_story()
+        bad = dict(self.verdict, lead='កម្មវិធីនេះចេញនៅឆ្នាំ ២០២៧។')
+        self.model.side_effect = [[bad], [bad], [self.verdict]]
+        with patch.dict(os.environ, OPENROUTER_API_KEY='test'), patch('sys.stdout', new_callable=io.StringIO) as output:
+            agent.run(self.path)
+        self.assertIn(self.verdict['lead'], output.getvalue())
+        self.assertNotIn('២០២៧', output.getvalue())
+        correction = self.model.call_args.args[1][0]['evidence']
+        self.assertIn('lead_quote', correction['validation_errors'][0])
+        self.api.assert_not_called()
+        self.assertFalse(self.path.exists())
+
+    def test_two_rejections_get_separate_feedback_and_one_confirmed_post(self):
+        self.complete_story()
+        other = dict(self.row, title='New Android phone released', url='https://www.bbc.com/b')
+        first = dict(self.verdict, lead='កម្មវិធីនេះចេញនៅឆ្នាំ ២០២៧។')
+        second = dict(self.verdict, id='S2', answer_quote='P2')
+        self.model.side_effect = [[first, second], [first, second], [self.verdict, second]]
+        self.api.side_effect = [
+            dict(id=45), dict(status='administrator', can_post_messages=True),
+            dict(message_id=987, chat=dict(type='channel', username='agenttexh'), photo=[{}]),
+            dict(message_id=988, chat=dict(type='private', id=123)),
+        ]
+        with patch.object(agent, 'shortlist', return_value=[dict(self.row, category=agent.GLOBAL, id='a'),
+                                                            dict(other, category=agent.GLOBAL, id='b')]), self.assertLogs(level='INFO') as logs:
+            with patch.object(agent, 'morning_brief'):
+                self.assertEqual(self.deliver(self.path, publish=True), 1)
+        feedback = [item['evidence']['validation_errors'] for item in self.model.call_args.args[1]]
+        self.assertIn('lead_quote', feedback[0][0])
+        self.assertIn('answer_quote', feedback[1][0])
+        confirmations = [line for line in logs.output if 'Channel post confirmed' in line]
+        self.assertEqual(len(confirmations), 1)
+        self.assertIn('channel=@agenttexh permalink=https://t.me/agenttexh/987', confirmations[0])
+        self.assertEqual(self.api.call_args_list[2].kwargs['chat_id'], '@agenttexh')
+
     def test_scheduled_correction_delivers_once_after_source_checks(self):
         self.complete_story()
         invalid = dict(self.verdict, lead='កម្មវិធីថ្មីនេះអាចប្រើបាននៅឆ្នាំ ២០២៧។')

@@ -133,7 +133,8 @@ class Bot:
             sent = self.send_public("sendMessage", text=text, entities=bold_sections(text),
                             link_preview_options={"is_disabled": True})
         self.drafts += 1
-        logging.info("Channel post confirmed, photo=%s", bool(sent.get("photo")))
+        logging.info("Channel post confirmed, channel=%s permalink=https://t.me/%s/%d photo=%s",
+                     CHANNEL, CHANNEL[1:], sent["message_id"], bool(sent.get("photo")))
         return sent
 
     def publish(self, text, photo, url):

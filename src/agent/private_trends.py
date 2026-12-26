@@ -350,16 +350,21 @@ def legal_story(row):
                      row['title']+' '+row['summary'], re.I)
 
 
-def render(row, item, *, brief=False, full=False):
+def render(row, item, *, brief=False, full=False, issues=None):
+    def reject(reason):
+        if issues is not None:
+            issues.append(reason)
+        logging.info('Source check rejected draft: %s', reason)
+        return None
+
     title, lead, points, impact = (item.get('title'), item.get('lead',''),
                                     item.get('points',[]), item.get('impact',''))
     if not isinstance(lead,str):
-        return None
+        return reject('Lead must be text')
     if not isinstance(points, list) or len(points) > 3 or not title:
-        logging.info('Invalid field structure')
-        return None
+        return reject('Use a headline and a list of at most three points')
     if not isinstance(title, str):
-        return None
+        return reject('Title must be text')
     source = row['publisher'] if row['source'].startswith('Google News') else row['source']
     key = (source, row['title'].removesuffix(' - ' + source))
     if key in REVIEWED_TITLES:
@@ -368,19 +373,17 @@ def render(row, item, *, brief=False, full=False):
     for pattern, term in TERMS.items():
         if re.search(pattern, row['title'], re.I) and term not in normalized:
             if term != 'បណ្តឹង' or 'ប្តឹង' not in normalized:
-                logging.info('Headline failed terminology check')
-                return None
+                return reject('Headline failed terminology check')
     # Each claim needs a whole passage. Overlapping fragments are not separate evidence.
     evidence_passages = set(passages(row['summary']).values())
     quote = item.get('lead_quote', '')
     legal = legal_story(row)
     if not row['summary'] or legal or not isinstance(quote, str) or len(quote.strip()) < 15 or quote not in evidence_passages:
         if brief:
-            logging.info('Brief missing direct lead evidence or unsuitable for automatic review')
+            return reject('Missing direct lead evidence or unsuitable for automatic review')
         lead = ''
     if lead and not numbers(lead) <= numbers(quote):
-        logging.info('Lead numbers unsupported')
-        return None
+        return reject('Lead numbers unsupported by lead_quote. Remove them or cite one passage supporting the entire lead')
     facts = []
     used = {quote} if lead else set()
     for point in points:
@@ -393,7 +396,7 @@ def render(row, item, *, brief=False, full=False):
             facts.append(fact)
             used.add(span)
     if brief and (not lead or lead.strip(' ។!') == title.strip(' ។!') or 'ការបញ្ហា' in lead):
-        return None
+        return reject('The lead must add a new fact beyond the title')
     span = item.get('impact_quote')
     if not (isinstance(impact, str) and impact.strip() and not legal and isinstance(span, str)
             and len(span.strip()) >= 15 and span in evidence_passages and span not in used
@@ -410,43 +413,41 @@ def render(row, item, *, brief=False, full=False):
             and (not impact or evidence != span)
             and numbers(question + ' ' + answer) <= numbers(evidence)):
         question = answer = ''
-    if full and (not facts or not answer):
-        logging.info('Incomplete brief: missing sourced key point or answer')
-        return None
+    if full and not facts:
+        return reject('Supply a distinct key point backed by its own unused passage')
+    if full and not answer:
+        return reject('Supply a distinct answer and a question ending in ? using one unused answer_quote')
     parts = [title, lead, *facts, impact, question, answer]
     source_text = row['title'] + ' ' + row['summary']
     copy = ' '.join(parts)
     names = item.get('names', [])
     if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip()
                                           or n not in source_text or n not in copy for n in names):
-        return None
+        return reject('List only names occurring verbatim in both source and copy')
     # Also catch omitted headline subjects and mixed-case product names.
     subjects = re.findall(r'\b(?:Sam Altman|Android|Claude|Gemini|Anthropic|[A-Za-z]*[a-z][A-Z][A-Za-z0-9]*)\b', row['title'])
     if any(name not in copy for name in subjects):
-        return None
+        return reject('Keep headline subjects and product spelling in English')
     if 'Sam Altman' in source_text and re.search(r'សាម\s*អាល់|អាល់តម៉ែន', copy):
-        return None
-    for index, part in enumerate(parts):
+        return reject('Keep Sam Altman in English')
+    fields = ['title', 'lead', *['point'] * len(facts), 'impact', 'question', 'answer']
+    for field, part in zip(fields, parts):
         if not isinstance(part, str) or len(part) > 350 or '\n' in part or '\r' in part:
-            logging.info('Invalid length or line break in field %d', index)
-            return None
-        if part and (not khmer_prose(part) or (index != len(parts)-2 and '?' in part)):
-            logging.info('Non-Khmer field %d', index)
-            return None
+            return reject(f'Invalid length or line break in {field}')
+        if part and (not khmer_prose(part) or (field != 'question' and '?' in part)):
+            return reject(f'Non-Khmer text or misplaced question mark in {field}')
         if part and re.search(r'🔴|🟢|🟠|🟡|\b(?:HIGH|CRITICAL)\b|កម្រិតអាសន្ន|កម្រិតហានិភ័យ៖', part):
-            return None
+            return reject('Remove manual severity labels')
         if part and BLOCK.search(unicodedata.normalize('NFKC', part)):
-            logging.info('Link or markup in field %d', index)
-            return None
+            return reject(f'Link or markup in {field}')
     if not numbers(' '.join(parts)) <= numbers(row['title']+' '+row['summary']):
-        logging.info('Unsupported number')
-        return None
+        return reject('Unsupported number in headline or body')
     local = row['category'] == LOCAL
     day = row['published'].astimezone(TZ_KH)
     date = f'{day.day} {MONTHS[day.month-1]} {day.year}'.translate(DIGITS)
     if any(term in ''.join(parts).replace('\u200b','').replace(' ', '') for term in
            ('សុវត្ថិភាពខ្ពស់បំផុត', 'មិនអាចទម្លុះ', 'សុវត្ថិភាព១០០%', 'សុវត្ថិភាព100%')):
-        return None
+        return reject('Remove absolute security guarantees')
     kind = story_kind(row, item, impact)
     lines = [LABELS[kind]] if kind in LABELS else []
     lines.append(story_icon(row['title']) + ' ' + title)
@@ -478,8 +479,7 @@ def render(row, item, *, brief=False, full=False):
     # Keep complete evidence-backed sentences and source details intact.
     text = '\n\n'.join(lines)
     if len(text.encode('utf-16-le')) > 3500:
-        logging.info('Telegram length limit')
-        return None
+        return reject('Telegram length limit')
     return text
 
 
@@ -526,7 +526,7 @@ def check_drafts(evidence, drafts):
                 len(approved))
 
 
-def edit(rows, *, brief=False, revision=None, full=False, scheduled=False):
+def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
     if brief and rows:
         with ThreadPoolExecutor(max_workers=4) as pool:
             rows = [row for row in pool.map(enrich, rows)
@@ -537,7 +537,7 @@ def edit(rows, *, brief=False, revision=None, full=False, scheduled=False):
     evidence = {label: dict(id=label, title=row['title'], summary=passages(row['summary']),
                             category=row['category'], brief_requested=brief)
                 for label, row in stories.items()}
-    if scheduled:
+    if auto_review:
         # Lead, key point and answer each require their own source passage.
         evidence = {label: dict(record, full_required=True) for label, record in evidence.items()
                     if len(set(record['summary'].values())) >= 3 and not legal_story(stories[label])}
@@ -545,11 +545,14 @@ def edit(rows, *, brief=False, revision=None, full=False, scheduled=False):
             logging.info('No eligible source with three distinct passages')
             return []
 
+    issues = {}
+
     def validated(approved):
         output = []
         for label, verdict in approved.items():
             verified = resolve_quotes(verdict, evidence[label]['summary'])
-            text = render(stories[label], verified, brief=brief, full=full)
+            issues[label] = []
+            text = render(stories[label], verified, brief=brief, full=full, issues=issues[label])
             if text:
                 output.append(dict(stories[label], text=text))
         return gate('local checks', 'local', output, len(approved))
@@ -559,13 +562,14 @@ def edit(rows, *, brief=False, revision=None, full=False, scheduled=False):
             evidence['S1'].update(revision_note=revision[0][:500], previous_copy=revision[1][:1750])
         approved = review_drafts(evidence)
         output = validated(approved)
-        if scheduled and approved and not output:
+        if auto_review and approved and not output:
             logging.info('Requesting one correction before delivery')
-            corrections = {label: dict(record, correction_required=True)
+            corrections = {label: dict(record, correction_required=True, validation_errors=issues[label])
                            for label, record in evidence.items() if label in approved}
             drafts = {label: {k: v for k, v in item.items() if k != 'approved'}
                       for label, item in approved.items()}
             output = validated(check_drafts(corrections, drafts))
+            logging.info('Correction passed local checks for %d of %d drafts', len(output), len(drafts))
         for story in output[1:]:
             if story['category'] != output[0]['category']:
                 return [output[0], story]
@@ -600,7 +604,7 @@ def morning_brief(path, seen, articles, now, deliver):
     attempt = parse_datetime(seen.get('morning-attempt', ''))
     if attempt and now - attempt < timedelta(minutes=45):
         return
-    reviewed = edit(rows, brief=True, full=True, scheduled=True)
+    reviewed = edit(rows, brief=True, full=True, auto_review=True)
     # A digest must never truncate a security warning or omit its safety advice.
     picks = [story for story in reviewed if not story['text'].startswith(('🔴','🟠','🟡'))][:2]
     if not picks:
@@ -672,7 +676,7 @@ def run(path, send=False, *, review=None, public=False, morning=None):
         print('Preview without model:', len(rows), 'eligible technology stories')
         return
     selected = edit(rows, brief=bool(review) or not send, full=public or not send,
-                    scheduled=bool(public and send and review))
+                    auto_review=not send or bool(public and review))
     if not selected:
         if send and review:
             seen[batch] = now.isoformat()
@@ -702,7 +706,7 @@ def run(path, send=False, *, review=None, public=False, morning=None):
         remember(path, seen, row)
         if review:
             age = int((now - row["published"]).total_seconds() / 60)
-            logging.info("%s confirmed, article age %d minutes", "Channel post" if public else "Private draft", age)
+            logging.info("%s, article age %d minutes", "Public story saved" if public else "Private draft confirmed", age)
     logging.info("Telegram accepted %d stories", len(selected))
     roundup()
 
