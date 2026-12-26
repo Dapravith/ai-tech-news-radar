@@ -8,6 +8,7 @@ import re
 import time
 from datetime import timedelta
 
+from src.harness.trace import count as record_count
 from src.api.media import telegram, private_photo, fits_caption, bold_sections, PhotoRejected
 
 from src.agent.lessons import add_lesson, load_lessons, remove_lesson
@@ -133,6 +134,7 @@ class Bot:
             sent = self.send_public("sendMessage", text=text, entities=bold_sections(text),
                             link_preview_options={"is_disabled": True})
         self.drafts += 1
+        record_count("posts")
         logging.info("Channel post confirmed, channel=%s permalink=https://t.me/%s/%d photo=%s",
                      CHANNEL, CHANNEL[1:], sent["message_id"], bool(sent.get("photo")))
         return sent

@@ -22,6 +22,10 @@ on:
       - src/models/direct.py
       - scripts/setup_editor.sh
       - tests/test_direct.py
+      - tests/test_monitoring.py
+      - monitoring/**
+      - scripts/push_metrics.py
+      - src/harness/trace.py
       - src/api/radar_bot.py
       - tests/test_private_trends.py
       - .github/workflows/private-trends.yml
@@ -43,6 +47,11 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_private_trends.py -v
       - run: python -m unittest discover -s tests -p test_direct.py -v
+      - run: python -m unittest discover -s tests -p test_monitoring.py -v
+      - name: Validate Prometheus rules and alert timing
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring:/rules:ro" -w /rules prom/prometheus:v3.5.0 test rules tests.yml
       - name: Check pinned CLI installations without credentials
         if: github.event_name == 'pull_request'
         env:
@@ -58,8 +67,10 @@ jobs:
   deliver:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    concurrency: private-trending-agent
+    timeout-minutes: 15
+    concurrency:
+      group: private-trending-agent
+      queue: max
     outputs:
       drafts: ${{ steps.drafts.outputs.drafts }}
     permissions:
@@ -90,6 +101,7 @@ jobs:
         run: bash scripts/setup_editor.sh
       - name: Publish reviewed schedules or send a private manual draft
         id: drafts
+        timeout-minutes: 10
         env:
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}
@@ -128,7 +140,22 @@ jobs:
           git config user.name 'ai-tech-radar[bot]'
           git config user.email 'ai-tech-radar[bot]@users.noreply.github.com'
           commit=$(git commit-tree "$tree" "${parents[@]}" -m 'Remember private alerts [skip ci]')
-          git push origin "$commit:refs/heads/$BRANCH"
+          # Only retry the exact same state commit. Never replay Telegram.
+          for delay in 0 2 5; do
+            sleep "$delay"
+            git push origin "$commit:refs/heads/$BRANCH" && exit 0
+          done
+          echo "::error::History was not saved. Reconcile the channel before another delivery."
+          exit 1
+      - name: Export scheduled delivery health to Grafana Cloud
+        if: ${{ !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        env:
+          DELIVERY_STATUS: ${{ job.status }}
+          GRAFANA_INFLUX_URL: ${{ vars.GRAFANA_INFLUX_URL }}
+          GRAFANA_METRICS_ID: ${{ vars.GRAFANA_METRICS_ID }}
+          GRAFANA_METRICS_TOKEN: ${{ secrets.GRAFANA_METRICS_TOKEN }}
+        run: python scripts/push_metrics.py
 
   listen:
     needs: deliver

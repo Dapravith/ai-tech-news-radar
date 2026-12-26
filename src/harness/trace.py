@@ -33,6 +33,14 @@ def record_model_call(model, seconds, usage, error):
     _append("model_calls", call)
 
 
+def count(field, value=1):
+    """Aggregate scheduled-run events without retaining article or chat data."""
+    with _lock:
+        if _record is not None:
+            metrics = _record.setdefault("metrics", {})
+            metrics[field] = metrics.get(field, 0) + value
+
+
 def record_gate(stage, model, passed, total):
     _append("quality_gates", {"stage": stage, "model": model, "passed": passed, "total": total,
                               "pass_rate": round(passed / total, 3) if total else None})
