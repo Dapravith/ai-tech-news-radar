@@ -56,7 +56,7 @@ Source labels, dates and final hashtags come from code. Article URLs are private
 On main, changes to src/agent/private_trends.py or src/agent/scheduled_reviews.py trigger a no-send
 preview unless the deployment commit includes [verify-private]. That marker
 executes the scheduled private delivery path once, honoring history and cooldown.
-PR and manual no-send previews count candidates without secrets. Use the send
+Push, PR and manual no-send previews count RSS candidates without model credentials. Use the send
 option on main for a real private run. Keep history branch writes enabled.
 
 The schedule requests scans every five minutes starting at minute 02.
@@ -72,6 +72,15 @@ Confirmed sends and uncertain network outcomes are recorded to avoid blind retri
 push fails after acknowledgement, check the chat and workflow logs before
 retrying as duplicates are possible. The current snapshot retains seven days
 of IDs. Earlier commits remain in Git. The workflow serializes deliveries.
+
+## OpenRouter HTTP 402
+
+The affected batch stops immediately. The agent keeps the configured models,
+does not retry a 402 or switch providers, and never publishes unchecked copy.
+Check [account credits](https://openrouter.ai/settings/credits) and the
+[configured key’s spending limit](https://openrouter.ai/settings/keys).
+After credit is available, the next scheduled run can review fresh stories.
+A successful RSS preview does not confirm model access or Telegram delivery.
 
 ## Local checks with Python 3.12
 

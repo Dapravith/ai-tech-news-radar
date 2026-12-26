@@ -451,6 +451,24 @@ class ScheduledDraftTests(unittest.TestCase):
                 publish.assert_called_once()
                 self.assertIn(self.verdict['lead'], publish.call_args.args[0])
 
+    def test_name_feedback_distinguishes_source_from_final_copy(self):
+        self.complete_story()
+        row = dict(self.row, category=agent.GLOBAL)
+        for name, missing in [('UnlistedName', 'source'), ('software', 'final copy')]:
+            issues = []
+            item = agent.resolve_quotes(dict(self.verdict, names=[name]), agent.passages(row['summary']))
+            result = agent.render(row, item, brief=True, full=True, issues=issues)
+            self.assertIsNone(result)
+            self.assertIn(f'names[0] absent from {missing}', issues[0])
+            self.assertNotIn(name, issues[0])
+
+    def test_workflow_keeps_openrouter_key_out_of_auto_preview(self):
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/private-trends.yml'
+        preview, delivery = workflow.read_text().split('  deliver:', 1)
+        self.assertIn('src.harness run private_trends', preview)
+        self.assertNotIn('secrets.OPENROUTER_API_KEY', preview)
+        self.assertIn('secrets.OPENROUTER_API_KEY', delivery)
+
     def test_correction_http_error_reports_only_status_and_blocks_delivery(self):
         from urllib.error import HTTPError
         self.complete_story()
@@ -460,6 +478,8 @@ class ScheduledDraftTests(unittest.TestCase):
         with self.assertLogs(level='ERROR') as logs, self.assertRaisesRegex(RuntimeError, 'Khmer review failed'):
             self.deliver(self.path, publish=True)
         self.assertIn('OpenRouter HTTP 402', logs.output[0])
+        self.assertIn('API key spending limit', logs.output[0])
+        self.assertEqual(self.model.call_count, 3)
         self.assertNotIn('sensitive', str(logs.output))
         self.assertFalse(self.path.exists())
         self.assertEqual([call.args[1] for call in self.api.call_args_list], ['getMe'])
