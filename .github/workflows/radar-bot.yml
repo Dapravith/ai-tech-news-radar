@@ -25,12 +25,28 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_radar_bot.py -v
+      - name: Prepare selected editor CLIs
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+        run: bash scripts/setup_editor.sh
       - name: Check setup and poll Telegram
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           RADAR_BOT_TOKEN: ${{ secrets.RADAR_BOT_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          RADAR_PROVIDER: ${{ vars.RADAR_PROVIDER || 'gemini' }}
+          RADAR_REVIEW_PROVIDER: ${{ vars.RADAR_REVIEW_PROVIDER }}
+          RADAR_VERIFY_PROVIDER: ${{ vars.RADAR_VERIFY_PROVIDER }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          CLAUDE_CODE_MODEL: ${{ vars.CLAUDE_CODE_MODEL }}
+          CODEX_MODEL: ${{ vars.CODEX_MODEL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           RADAR_MODEL: ${{ vars.RADAR_MODEL }}
           RADAR_REVIEW_MODEL: ${{ vars.RADAR_REVIEW_MODEL }}

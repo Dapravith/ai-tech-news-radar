@@ -37,7 +37,13 @@ OpenRouter calls are retried up to three times on rate limits, gateway errors an
 
 ### Choose AI models
 
-In [GitHub Actions variables](https://github.com/Dapravith/ai-tech-news-radar/settings/variables/actions), set only the roles you want to change. Leave `OPENROUTER_API_KEY` in Actions secrets. Each role accepts a preset or a full OpenRouter model ID.
+The scheduled Khmer editor and Telegram commands now default to **direct Gemini** in GitHub Actions.
+Set `GEMINI_API_KEY` in Actions secrets before merging. See [direct provider setup](docs/PRIVATE_TRENDS.md#direct-providers)
+to choose Claude Code, Codex, mixed roles or OpenRouter. Other digests retain their existing settings.
+
+#### OpenRouter settings
+
+For OpenRouter roles, set `RADAR_PROVIDER=openrouter` for the Telegram editor. In [GitHub Actions variables](https://github.com/Dapravith/ai-tech-news-radar/settings/variables/actions), set only the roles you want to change. Leave `OPENROUTER_API_KEY` in Actions secrets. Each role accepts a preset or a full OpenRouter model ID.
 
 | Repository variable | Job | Default | Example |
 | --- | --- | --- | --- |

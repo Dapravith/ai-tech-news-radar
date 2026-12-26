@@ -136,6 +136,9 @@ def run_live(models, cases_path=CASES_PATH, output_path=OUTPUT_PATH):
     for raw_name in models:
         model_id = resolve_model_name(raw_name)
         env = {
+            "RADAR_PROVIDER": "openrouter",
+            "RADAR_REVIEW_PROVIDER": "openrouter",
+            "RADAR_VERIFY_PROVIDER": "",
             "RADAR_MODEL": model_id,
             "RADAR_REVIEW_MODEL": model_id,
             "RADAR_VERIFY_MODEL": "",
