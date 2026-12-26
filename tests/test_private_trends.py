@@ -435,6 +435,35 @@ class ScheduledDraftTests(unittest.TestCase):
             self.assertEqual(agent.story_kind(dict(summary=quote + " " + advice), item,
                                               "សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"), "WARNING")
 
+    def test_first_review_can_fix_source_errors_without_an_extra_call(self):
+        self.complete_story()
+        for invalid, reason in [(dict(self.verdict, names=['Unknown']), 'names'),
+                                (dict(self.verdict, lead='កម្មវិធីនេះចេញនៅឆ្នាំ ២០២៧។'), 'lead_quote')]:
+            with self.subTest(reason=reason), patch.object(radar_bot.Bot, 'publish') as publish:
+                self.path.unlink(missing_ok=True)
+                self.model.reset_mock()
+                self.model.side_effect = [[invalid], [self.verdict]]
+                self.deliver(self.path, publish=True)
+                self.assertEqual(self.model.call_count, 2)
+                feedback = self.model.call_args.args[1][0]['evidence']
+                self.assertTrue(feedback['correction_required'])
+                self.assertIn(reason, feedback['validation_errors'][0])
+                publish.assert_called_once()
+                self.assertIn(self.verdict['lead'], publish.call_args.args[0])
+
+    def test_correction_http_error_reports_only_status_and_blocks_delivery(self):
+        from urllib.error import HTTPError
+        self.complete_story()
+        invalid = dict(self.verdict, names=['Unknown'])
+        error = HTTPError('https://example.org/sensitive', 402, 'sensitive', {}, None)
+        self.model.side_effect = [[self.verdict], [invalid], error]
+        with self.assertLogs(level='ERROR') as logs, self.assertRaisesRegex(RuntimeError, 'Khmer review failed'):
+            self.deliver(self.path, publish=True)
+        self.assertIn('OpenRouter HTTP 402', logs.output[0])
+        self.assertNotIn('sensitive', str(logs.output))
+        self.assertFalse(self.path.exists())
+        self.assertEqual([call.args[1] for call in self.api.call_args_list], ['getMe'])
+
     def test_preview_corrects_unsupported_lead_without_sending_or_saving(self):
         self.complete_story()
         bad = dict(self.verdict, lead='កម្មវិធីនេះចេញនៅឆ្នាំ ២០២៧។')

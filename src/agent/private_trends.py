@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from html import escape
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPRedirectHandler
 from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
@@ -500,11 +501,20 @@ def gate(stage, model_id, passed, total):
     return passed
 
 
-def review_drafts(evidence):
+def review_drafts(evidence, *, stories=None):
     writer = role_model(WRITE)
     proposed = model(WRITE, list(evidence.values()), writer)
     drafts = gate('write', writer, {label: draft for label, draft in unique_responses(proposed, evidence)
                                     if isinstance(draft.get('title'), str)}, len(evidence))
+    if stories is not None:
+        # Give the first reviewer the same diagnostics as the final source check.
+        evidence = evidence.copy()
+        for label, draft in drafts.items():
+            issues = []
+            verified = resolve_quotes(draft, evidence[label]['summary'])
+            render(stories[label], verified, brief=True, full=True, issues=issues)
+            if issues:
+                evidence[label] = dict(evidence[label], correction_required=True, validation_errors=issues)
     return check_drafts(evidence, drafts)
 
 
@@ -560,7 +570,7 @@ def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
     try:
         if revision and len(evidence) == 1:
             evidence['S1'].update(revision_note=revision[0][:500], previous_copy=revision[1][:1750])
-        approved = review_drafts(evidence)
+        approved = review_drafts(evidence, stories=stories if auto_review else None)
         output = validated(approved)
         if auto_review and approved and not output:
             logging.info('Requesting one correction before delivery')
@@ -574,6 +584,10 @@ def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
             if story['category'] != output[0]['category']:
                 return [output[0], story]
         return output[:2]
+    except HTTPError as exc:
+        # Never log the request, headers, response body or provider error text.
+        logging.error('OpenRouter HTTP %d during Khmer review. Nothing sent.', exc.code)
+        raise RuntimeError('Khmer review failed') from None
     except Exception as exc:
         logging.error('Khmer review unavailable (%s). Nothing sent.', type(exc).__name__)
         raise RuntimeError('Khmer review failed') from None
