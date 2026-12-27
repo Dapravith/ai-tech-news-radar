@@ -134,6 +134,17 @@ else:
             self.assertFalse(self.state.exists())
             self.assertFalse(self.posts)
 
+    def test_slow_gemini_review_stops_without_retry_or_telegram(self):
+        reply = response({'candidates': [{'finishReason': 'STOP', 'content': {
+            'parts': [{'text': json.dumps({'items': [STORY]})}]}}]})
+        self.google.side_effect = [reply, TimeoutError()]
+        with self.assertRaises(RuntimeError):
+            scheduled_reviews.main()
+        self.assertEqual(self.google.call_count, 2)
+        self.assertEqual(self.google.call_args.kwargs['timeout'], 60)
+        self.assertFalse(self.posts)
+        self.assertFalse(self.state.exists())
+
     def test_missing_review_key_stops_before_writer(self):
         with patch.dict(os.environ, RADAR_REVIEW_PROVIDER='claude-code', ANTHROPIC_API_KEY=''):
             with self.assertRaises(RuntimeError):

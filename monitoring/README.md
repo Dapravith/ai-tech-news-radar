@@ -13,6 +13,20 @@ Open [Private trending agent](https://github.com/Dapravith/ai-tech-news-radar/ac
 
 Grafana visualizes the data. Grafana Cloud Metrics (Mimir) stores the Prometheus time series. Each completed schedule pushes a single sample per field, using the Influx HTTP ingestion endpoint. The only application label is the public channel. No article text, chat IDs, credentials or message links are exported. PromQL uses range windows because GitHub jobs are intermittent. Model errors include parsing errors. Correction counts refer to the extra pass. The duration chart excludes runner queue time.
 
+### Test the connection without publishing
+
+On main, the merge preview for this change sends just the measured feed percentage.
+For another check open **Private trending agent → Run workflow** on main and leave
+**Send reviewed drafts** unchecked. The preview never receives AI or Telegram keys.
+Check **Verify Grafana ingestion with the RSS preview only** for acceptance, then
+query `last_over_time(newsradar_feed_percent{channel="agenttexh"}[24h])` in Explore.
+Only the RSS gauge should change. Scheduled heartbeat, post counts and failure alerts
+use real scheduled runs only. A missing sample is different from zero posts.
+
+If the check fails, verify the regional Influx URL and metrics user ID in the Grafana
+Cloud Portal. For HTTP 401/403 check the token's stack, expiration and metrics:write
+scope. Do not paste credentials into logs. Scheduled export failures remain warnings.
+
 ## 3. Alerting and recovery
 
 After confirming the first sample, import [alerts.yml](alerts.yml) into the Cloud Metrics ruler as a Prometheus rule group, or create equivalent data source-managed rules with the supplied expressions and durations. Select the same Prometheus source. In Alerting, choose the corresponding Alertmanager, configure a private email or Telegram contact point, and route these rules by alert name. Test only with an authorized private destination. Group by alert name and channel. Do not route alerts to the news channel.
