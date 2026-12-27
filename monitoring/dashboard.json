@@ -48,7 +48,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No samples",
+          "noValue": "Awaiting schedule",
           "color": {
             "mode": "thresholds"
           },
@@ -68,7 +68,19 @@
                 "color": "red"
               }
             ]
-          }
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Awaiting schedule",
+                  "color": "#8E9BAB"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -81,7 +93,8 @@
           "values": false
         },
         "colorMode": "value"
-      }
+      },
+      "description": "Time since a scheduled report reached Grafana. Missing data can mean a delayed schedule or a failed export."
     },
     {
       "id": 2,
@@ -113,7 +126,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
-          "noValue": "No samples",
+          "noValue": "Awaiting RSS",
           "color": {
             "mode": "thresholds"
           },
@@ -135,7 +148,19 @@
             ]
           },
           "min": 0,
-          "max": 100
+          "max": 100,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Awaiting RSS",
+                  "color": "#8E9BAB"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -148,7 +173,8 @@
           "values": false
         },
         "colorMode": "value"
-      }
+      },
+      "description": "Latest real feed check from a scheduled run or a no-send RSS preview within 24 hours."
     },
     {
       "id": 3,
@@ -180,7 +206,19 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No samples"
+          "noValue": "Awaiting schedule",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Awaiting schedule",
+                  "color": "#8E9BAB"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -193,7 +231,8 @@
           "values": false
         },
         "colorMode": "value"
-      }
+      },
+      "description": "Only Telegram acknowledgements from scheduled runs count. Missing data does not mean zero deliveries."
     },
     {
       "id": 4,
@@ -225,7 +264,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No samples",
+          "noValue": "Awaiting schedule",
           "color": {
             "mode": "thresholds"
           },
@@ -245,7 +284,19 @@
                 "color": "red"
               }
             ]
-          }
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Awaiting schedule",
+                  "color": "#8E9BAB"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -258,7 +309,8 @@
           "values": false
         },
         "colorMode": "value"
-      }
+      },
+      "description": "Only reported scheduled runs count. Missing data does not mean all runs passed."
     },
     {
       "id": 5,

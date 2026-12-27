@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from scripts import push_metrics as exporter
@@ -62,6 +63,41 @@ class MonitoringTests(unittest.TestCase):
             exporter.main()
             send.assert_called_once()
             self.assertNotIn('sensitive', str(output.call_args))
+
+    def test_rss_only_sends_no_delivery_metrics(self):
+        report = dict(agent='private_trends', exit_code=0, metrics=dict(feeds_ready=9, feeds_total=12, posts=8))
+        with patch.dict(os.environ, GITHUB_REF='refs/heads/main', GRAFANA_INFLUX_URL=URL), \
+                patch.object(Path, 'read_text', return_value=json.dumps(report)), \
+                patch.object(exporter, 'push') as send:
+            for event in ('push', 'workflow_dispatch'):
+                os.environ['GITHUB_EVENT_NAME'] = event
+                self.assertFalse(exporter.main(rss_only=True))
+                self.assertEqual(send.call_args.args[-1], 'newsradar,channel=agenttexh feed_percent=75.0')
+            for event in ('pull_request', 'schedule'):
+                os.environ['GITHUB_EVENT_NAME'] = event
+                exporter.main(rss_only=True)
+            os.environ.update(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/feature')
+            exporter.main(rss_only=True)
+            self.assertEqual(send.call_count, 2)
+
+    def test_rss_only_is_strict_and_redacts_errors(self):
+        report = dict(agent='private_trends', exit_code=0, metrics=dict(feeds_ready=1, feeds_total=1))
+        denied = HTTPError(URL, 403, 'sensitive', {}, None)
+        with patch.dict(os.environ, GITHUB_REF='refs/heads/main', GITHUB_EVENT_NAME='push',
+                        GRAFANA_INFLUX_URL=URL, GRAFANA_METRICS_TOKEN='sensitive'), \
+                patch.object(Path, 'read_text', return_value=json.dumps(report)) as read, \
+                patch.object(exporter, 'push', side_effect=denied) as send, patch('builtins.print') as logs:
+            self.assertEqual(exporter.main(rss_only=True), 1)
+            self.assertIn('HTTP 403', str(logs.call_args))
+            self.assertNotIn('sensitive', str(logs.call_args))
+            read.return_value = json.dumps(dict(report, exit_code=1))
+            self.assertEqual(exporter.main(rss_only=True), 1)
+            send.assert_called_once()
+
+    def test_rss_counts_are_bounded(self):
+        for value in (-1, 3, True, '1,posts=9'):
+            with self.assertRaises(ValueError):
+                exporter.feed_percent(dict(feeds_ready=value, feeds_total=2))
 
     def test_metrics_are_isolated_by_run(self):
         trace.start()

@@ -3,7 +3,7 @@ name: Private trending agent
 on:
   push:
     branches: [main]
-    paths: ['src/agent/private_trends.py', 'src/agent/scheduled_reviews.py']
+    paths: ['src/agent/private_trends.py', 'src/agent/scheduled_reviews.py', 'scripts/push_metrics.py', '.github/workflows/private-trends.yml']
   schedule:
     - cron: '2-57/5 * * * *'
   workflow_dispatch:
@@ -63,6 +63,14 @@ jobs:
           "$RUNNER_TEMP/radar-tools/bin/codex" exec --help | grep -- '--ephemeral' > /dev/null
       - name: Count live RSS candidates without paid requests
         run: python -m src.harness run private_trends
+
+      - name: Verify Grafana ingestion with the RSS preview only
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GRAFANA_INFLUX_URL: ${{ vars.GRAFANA_INFLUX_URL }}
+          GRAFANA_METRICS_ID: ${{ vars.GRAFANA_METRICS_ID }}
+          GRAFANA_METRICS_TOKEN: ${{ secrets.GRAFANA_METRICS_TOKEN }}
+        run: python scripts/push_metrics.py --rss-only
 
   deliver:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-private]')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.send))
