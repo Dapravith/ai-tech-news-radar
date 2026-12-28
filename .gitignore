@@ -15,3 +15,5 @@ out/
 
 logs/*
 !logs/.gitkeep
+
+.terraform.lock.hcl
