@@ -1,0 +1,25 @@
+groups:
+  - name: news-radar
+    interval: 1m
+    rules:
+      - alert: NewsRadarHeartbeatMissing
+        expr: absent_over_time(newsradar_heartbeat_seconds{channel="agenttexh"}[45m])
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Check GitHub schedules and Grafana ingestion for agenttexh
+      - alert: NewsRadarRepeatedFailures
+        expr: count_over_time(newsradar_run_ok{channel="agenttexh"}[30m]) >= 2 and max_over_time(newsradar_run_ok{channel="agenttexh"}[30m]) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Inspect provider and delivery logs before retrying
+      - alert: NewsRadarUncertainSend
+        expr: max_over_time(newsradar_uncertain{channel="agenttexh"}[30m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: Check Telegram before resending any news

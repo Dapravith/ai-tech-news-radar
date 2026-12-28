@@ -1,0 +1,36 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'newsradar_heartbeat_seconds{channel="agenttexh"}'
+        values: '100'
+      - series: 'newsradar_run_ok{channel="agenttexh"}'
+        values: '0 _ _ _ _ 0 _ _ _ _ _ 1'
+      - series: 'newsradar_uncertain{channel="agenttexh"}'
+        values: '1'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: NewsRadarHeartbeatMissing
+        exp_alerts: []
+      - eval_time: 56m
+        alertname: NewsRadarHeartbeatMissing
+        exp_alerts:
+          - exp_labels: {channel: agenttexh, severity: warning}
+            exp_annotations: {summary: Check GitHub schedules and Grafana ingestion for agenttexh}
+      - eval_time: 9m
+        alertname: NewsRadarRepeatedFailures
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: NewsRadarRepeatedFailures
+        exp_alerts:
+          - exp_labels: {channel: agenttexh, severity: warning}
+            exp_annotations: {summary: Inspect provider and delivery logs before retrying}
+      - eval_time: 12m
+        alertname: NewsRadarRepeatedFailures
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: NewsRadarUncertainSend
+        exp_alerts:
+          - exp_labels: {channel: agenttexh, severity: critical}
+            exp_annotations: {summary: Check Telegram before resending any news}

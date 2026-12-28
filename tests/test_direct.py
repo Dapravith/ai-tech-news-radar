@@ -12,6 +12,7 @@ from urllib.error import HTTPError
 
 from src.agent import private_trends as agent, scheduled_reviews
 from src.models import direct
+from src.harness import trace
 
 RSS = b"""<rss><channel><item><title>AI software launches</title>
 <link>https://www.bbc.com/news/software</link><pubDate>Sat, 26 Dec 2026 05:45:00 GMT</pubDate>
@@ -103,7 +104,15 @@ else:
                 self.google.reset_mock()
                 self.state.unlink(missing_ok=True)
                 with self.assertLogs(level='INFO') as logs:
-                    self.assertEqual(scheduled_reviews.main(), 0)
+                    trace.start()
+                    try:
+                        self.assertEqual(scheduled_reviews.main(), 0)
+                    finally:
+                        metrics = trace.stop()['metrics']
+                    self.assertEqual(metrics['posts'], 1)
+                    self.assertEqual(metrics['feeds_ready'], 1)
+                    if primary == 'gemini' and not review:
+                        self.assertEqual(metrics['corrected'], 1)
                     self.assertEqual(scheduled_reviews.main(), 0)
                 self.assertEqual(len(self.posts), 1)
                 self.assertIn(STORY['answer'], self.posts[0])
@@ -124,6 +133,17 @@ else:
             self.assertEqual(self.google.call_count, 1)
             self.assertFalse(self.state.exists())
             self.assertFalse(self.posts)
+
+    def test_slow_gemini_review_stops_without_retry_or_telegram(self):
+        reply = response({'candidates': [{'finishReason': 'STOP', 'content': {
+            'parts': [{'text': json.dumps({'items': [STORY]})}]}}]})
+        self.google.side_effect = [reply, TimeoutError()]
+        with self.assertRaises(RuntimeError):
+            scheduled_reviews.main()
+        self.assertEqual(self.google.call_count, 2)
+        self.assertEqual(self.google.call_args.kwargs['timeout'], 60)
+        self.assertFalse(self.posts)
+        self.assertFalse(self.state.exists())
 
     def test_missing_review_key_stops_before_writer(self):
         with patch.dict(os.environ, RADAR_REVIEW_PROVIDER='claude-code', ANTHROPIC_API_KEY=''):

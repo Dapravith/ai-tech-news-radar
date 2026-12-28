@@ -64,7 +64,7 @@ def gemini(model, key, system, user):
             'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': 8192}}
     request = Request(url, data=json.dumps(body).encode(),
                       headers={'x-goog-api-key': key, 'Content-Type': 'application/json'})
-    with build_opener(NoRedirect).open(request, timeout=40) as response:
+    with build_opener(NoRedirect).open(request, timeout=60) as response:
         result = json.load(response)
     candidates = result.get('candidates', [])
     if len(candidates) != 1 or candidates[0].get('finishReason') != 'STOP' or 'error' in result:

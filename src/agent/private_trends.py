@@ -21,7 +21,7 @@ from src.tools.rss import clean, feed_entries, parse_datetime, tagname
 from src.models import direct
 from src.models.openrouter import complete, selected_model
 from src.prompts.khmer import COPY_RULES, EVIDENCE_RULES, REVIEW, VERIFY, WRITE
-from src.harness.trace import record_gate
+from src.harness.trace import record_gate, count as record_count
 from src.api.media import entry_photo, private_photo, publisher_image, send_telegram, telegram
 from src.agent.lessons import format_lessons
 from src.agent.trending_radar import FEEDS, load_state, select_stories, utc_now
@@ -171,6 +171,8 @@ def collect():
     with ThreadPoolExecutor(max_workers=11) as pool:
         batches = list(pool.map(read, SOURCES))
     count = sum(bool(batch) for batch in batches)
+    record_count('feeds_ready', count)
+    record_count('feeds_total', len(SOURCES))
     logging.info('%d/%d feeds returned entries', count, len(SOURCES))
     if not count:
         raise RuntimeError('No usable RSS entries')
@@ -598,7 +600,9 @@ def edit(rows, *, brief=False, revision=None, full=False, auto_review=False):
                            for label, record in evidence.items() if label in approved}
             drafts = {label: {k: v for k, v in item.items() if k != 'approved'}
                       for label, item in approved.items()}
+            record_count('corrections', len(drafts))
             output = validated(check_drafts(corrections, drafts))
+            record_count('corrected', len(output))
             logging.info('Correction passed local checks for %d of %d drafts', len(output), len(drafts))
         for story in output[1:]:
             if story['category'] != output[0]['category']:
@@ -661,6 +665,7 @@ def morning_brief(path, seen, articles, now, deliver):
         deliver(format_morning_brief(local, picks), picks)
     except RuntimeError as exc:
         if str(exc) in ("sendPhoto unavailable", "sendMessage unavailable"):
+            record_count("uncertain")
             record_brief()
             logging.error("Morning delivery uncertain. Check channel before resending.")
         raise
@@ -737,6 +742,7 @@ def run(path, send=False, *, review=None, public=False, morning=None):
             except RuntimeError as exc:
                 if public and str(exc) in ("sendPhoto unavailable", "sendMessage unavailable"):
                     # Uncertain sends must not be blindly replayed on the next scan.
+                    record_count("uncertain")
                     remember(path, seen, row)
                     logging.error("Public delivery uncertain. Check channel before resending.")
                 raise
