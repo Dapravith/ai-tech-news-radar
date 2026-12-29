@@ -342,6 +342,12 @@
     "2026-12-28": {
       "delivered": true,
       "ids": []
+    },
+    "2026-12-29": {
+      "delivered": true,
+      "ids": [
+        "c84e675bae6bdab66b196d"
+      ]
     }
   },
   "software": {
@@ -770,6 +776,12 @@
       "delivered": true,
       "ids": [
         "54ec358a30347dfcda90bc"
+      ]
+    },
+    "2026-12-29": {
+      "delivered": true,
+      "ids": [
+        "c84e675bae6bdab66b196d"
       ]
     }
   }
