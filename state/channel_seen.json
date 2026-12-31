@@ -354,6 +354,10 @@
       "ids": [
         "9436e1416a69b4a056bd54"
       ]
+    },
+    "2026-12-31": {
+      "delivered": true,
+      "ids": []
     }
   },
   "software": {
@@ -794,6 +798,12 @@
       "delivered": true,
       "ids": [
         "9436e1416a69b4a056bd54"
+      ]
+    },
+    "2026-12-31": {
+      "delivered": true,
+      "ids": [
+        "832e0f2060f0ee0d38fe6c"
       ]
     }
   }
